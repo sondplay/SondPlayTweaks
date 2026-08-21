@@ -11,3 +11,9 @@ OUT/
 # OS
 Thumbs.db
 desktop.ini
+
+# extracoes de javap/unzip feitas na raiz durante investigacao
+/net/
+/srg/
+/OUT/
+build.env
