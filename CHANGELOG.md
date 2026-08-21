@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.48
+
+**The NEI anvil repair cache moves out of a patched jar and into a mixin.** It walks NEI's item
+list against itself, deep-copying NBT for every pair — about 23 million `ItemStack`s, allocated on
+a client-side thread, taking memory to 99% within two minutes of loading an empty world. It had
+been fixed by editing the jar directly since June, and a patched jar loses to the next update: it
+was silently overwritten three separate times, each putting the freeze back into production for
+about a day. A mixin cannot be overwritten by updating the mod it patches.
+
+Note for anyone reading NEI's source: since 2.8.100 `buildCache` looks like a single loop over a
+`HashMap`, as though the quadratic version were already gone. It is not — the nested loops are
+inside `getRepairRecipe`, which the `computeIfAbsent` lambda calls, and every `Repair*` class in
+2.8.100, 2.8.117 and 2.8.119 is byte for byte identical.
+
+Costs the repair tab in the NEI panel and nothing else. Anvils work normally in game.
+
 ## 0.9.47
 
 Everything between 0.5.3 and here, released at once. Those versions were built and played in the

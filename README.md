@@ -1,71 +1,124 @@
+<div align="center">
+
 # SondPlayTweaks
 
-Mixin patches for Minecraft 1.7.10 — bugs and performance problems in old mods that nobody ever
-fixed. Every patch starts from reading the bytecode of the mod being patched and comparing it
-against what vanilla does. Where a number appears below, it was measured; where something was
-inferred, it says so.
+**Crashes, memory leaks and decade-old lag in 1.7.10 mods nobody maintains any more.**
 
-```
-Minecraft   1.7.10
-Requires    UniMixins
-Version     0.9.47
-```
+Every patch is traced through the mod's own bytecode before a line is written, targets that
+mod's classes by name, and can be switched off on its own.
 
-Each patch has its own switch in `config/sondplaytweaks.cfg`, and its reasoning in the comment at
-the top of its own mixin.
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.48` · `LGPL-3.0`
+
+</div>
 
 ---
 
-## OreSpawn
+## Highlights
 
-- **Leaves stop deleting themselves** — all four leaf classes (apple, crystal, experience, scary),
-  across Utopia, Extreme, Village Mania, Islands, Crystal and Chaos. The leaf-decay mods that patch
-  `BlockLeaves` never covered these, because a subclass that overrides the method escapes a
-  superclass overwrite.
+**The OreSpawn tree lag, fixed.** Its four leaf classes run a 5×5×5 Manhattan search on every
+random tick, with none of vanilla's "needs checking" bit — which is why its dimensions crawl and
+its trees fall apart on their own. Every leaf-decay mod misses it, including the one most packs
+ship: `noleafdecay-1.0fork1` uses `@Overwrite` on `BlockLeaves`, and a subclass that overrides the
+method escapes a superclass overwrite. This targets the four classes directly.
+
+**The NEI memory leak, fixed.** Memory to 99% within two minutes of loading a world — an empty
+world, standing still — then a freeze, then the same on the next world. NEI's anvil repair cache
+walks its item list against itself, roughly 15,000 × 15,000, deep-copying NBT for each pair:
+**about 23 million `ItemStack`s**, allocated on a client-side thread where a normal server profile
+cannot see them. Costs the repair tab in the NEI panel, nothing else.
+
+**Morphs and hats stop disappearing.** Advent of Ascension rebuilt the shared
+`ForgeData/PlayerPersisted` tag from its own keys and wrote it back over the top — deleting Morph's
+entire list, every Hats unlock and the worn hat, on every single save.
+
+**Five crashes that had no workaround.** A shulker bullet with shulkers disabled, a Lucky Block
+drop naming an unregistered block, ExtrabiomesXL water plants above metadata 15, the Wakanda
+citizen with an unexpected villager profession, and Enchanting Plus dropping the connection on any
+server reply.
+
+**12.98 ms/tick** returned to the server by giving OreSpawn's entities the path recompute cooldown
+and failure backoff vanilla has had since forever, measured across three classes on a 20-minute
+spark profile.
+
+---
+
+## Compatibility
+
+**Built inside a 269-mod pack on the GTNH stack**, and run there daily: UniMixins, lwjgl3ify,
+RetroFuturaBootstrap, Angelica, ArchaicFix, Hodgepodge, BugTorch, FalsePatternLib, GTNHLib,
+Celeritas. Tracks their current releases rather than pinning to old ones.
+
+**Needs none of them.** UniMixins is the only hard requirement — everything else is optional, and
+every patch is requested only when the mod it patches is actually loaded. A pack with none of the
+above loads this mod and gets exactly the patches that apply to it, with no warnings and no
+missing-target errors.
+
+**Java 8 through 25.** The emitted bytecode is Java 8 because Mixin merges these methods into
+classes compiled for Java 6; the runtime above it is free. One patch exists specifically because
+Java 15 removed Nashorn.
+
+**No mixin here targets a vanilla class.** Every target is a mod class, named as a string. Four
+patches reference `net.minecraft.client.*`, but they reach rendering through the mod's own class or
+through GTNHLib's pottable-plant API — never by mixing into `RenderBlocks`, which already has
+sixteen mods fighting over it.
+
+**Nothing here uses `@Overwrite`.** A hard overwrite deletes the method body and destroys the
+injection points every other mod depends on. Every patch is a cancellable `@Inject`, a `@Redirect`
+or a `@ModifyConstant`, and every mixin config sets `injectors.defaultRequire` to `0` — so a mod
+that is present but a different version than a patch was written against loses that one patch and
+logs it, instead of taking the game down.
+
+---
+
+## What it fixes
+
+### OreSpawn
+
+- **Leaves stop deleting themselves** — all four classes (apple, crystal, experience, scary),
+  across Utopia, Extreme, Village Mania, Islands, Crystal and Chaos.
 - **Trees arrive whole instead of cut in half.** Hodgepodge's fastload sends a chunk as soon as it
   has been ticked once; OreSpawn then builds its trees with raw writes that send no packet, so
-  everything it added after that never reached the screen.
-- **Entities get vanilla's path recompute cooldown and failure backoff** — 12.98 ms/tick measured
-  across three classes.
+  everything after that never reached the screen. Fixed per dimension, so Hodgepodge's other
+  fastload paths stay on everywhere and the one-minute freezes do not come back.
+- **Path recompute cooldown and failure backoff** — 12.98 ms/tick measured across three classes.
 - The King, Queen and Godzilla heads stop walking a 64-block box for their own parent every tick.
 - All three worm sizes stop scanning for a target every tick, with no cooldown and no client guard.
-- King altar and giant ore tree rarity become configurable. The mod hardcodes 1 in 2000 and 1 in 50.
 - **The beaver drops the wood it actually felled.** It built the drop with metadata 0, so spruce,
   birch and jungle all came out oak.
 
-## Advent of Ascension
+### Advent of Ascension
 
-- **Morphs and hats survive a save.** AoA rebuilt the shared `ForgeData/PlayerPersisted` tag from
-  its own keys and wrote it back over the top, deleting Morph's entire list, every Hats unlock and
-  the worn hat.
+- **Morphs and hats survive a save** (see Highlights).
 - 36 mobs stop walking every chunk in a box, every tick, to find nearby players.
-- Five Creeponia creepers stop running a 41x21x41 crowd scan *after* the height and difficulty
+- Five Creeponia creepers stop running a 41×21×41 crowd scan *after* the height and difficulty
   tests had already rejected the spawn.
 - 102 projectiles stop pushing trail particles into the client renderer from the server thread — a
   data race, and past 4000 particles an O(n) arraycopy per add.
-- The boss bar stops rebuilding 45 texture paths every frame of a fight.
-- The HUD stops allocating a config helper and a scaled-resolution object every frame to read one
-  boolean.
+- The boss bar stops rebuilding 45 texture paths every frame of a fight, and the HUD stops
+  allocating a config object and a scaled-resolution object every frame to read one boolean.
 
-## Et Futurum Requiem
+### Et Futurum Requiem
 
-- **No more ticking-entity crash from a shulker bullet** when `enableShulker` is off. The levitation
-  potion is only registered with that switch on, and the bullet reads it with no guard.
+- **Ticking-entity crash from a shulker bullet** when `enableShulker` is off. The levitation potion
+  is only registered with that switch on, and the bullet reads it with no guard.
 - **Azalea goes into a flower pot, and is visible once it is there** — flowering told apart from
-  plain. It was never marked pottable, and forced in it drew as nothing.
+  plain. It was never marked pottable, and forced in it drew as nothing, because it returns a
+  custom render type the pot has never heard of.
 - Lanterns stand on Extra Utilities walls, which are ForgeMultipart microblocks rather than blocks.
-- Cave vine attempts per chunk become configurable. The mod hardcodes 20.
-- Cherry trees can generate outside `MOUNTAIN`, chosen by biome dictionary type.
 
-## Lucky Block
+### Not Enough Items
 
-- **Its drop config parses on Java 17.** The mod reads that file through a JDK JavaScript engine,
-  and Java 15 removed Nashorn — so it rejected its own file, a literal `200` included. 100 of its
-  176 drops were loading broken.
+- **The 23-million-`ItemStack` repair cache** (see Highlights).
+
+### Lucky Block
+
+- **100 of its 176 drops were loading broken on Java 17.** It reads its drop file through a JDK
+  JavaScript engine, and Java 15 removed Nashorn — so it rejected its own config, a literal `200`
+  included.
 - A drop naming an unregistered block no longer hands `null` to a falling-block entity and takes
   the world down on the next tick.
 
-## Worldgen
+### Worldgen
 
 - BuildCraft oil, Tropicraft flowers and LootGames dungeons stop reading outside the chunk they are
   populating, which forced that neighbour to generate, which populated, and cascaded.
@@ -74,55 +127,93 @@ the top of its own mixin.
 - ExtrabiomesXL water plants stop crashing on metadata above 15 — the block indexes a sixteen-entry
   array with raw metadata.
 
-## Other mods
+### Everything else
 
 - **Enchanting Plus stops dropping the connection.** It casts the *client* net handler to the
   server one when decoding its own packets, so any reply from the server throws inside netty. The
   value that cast produces is never read.
 - The Superheroes Unlimited Wakanda map works in every jungle. The mod compared the biome by
   identity against one vanilla jungle, so JungleHills, JungleEdge and every modded jungle failed
-  silently while savanna worked.
-- The Wakanda citizen stops throwing on a villager profession outside its skin array.
+  silently while savanna worked. Its citizen also stops throwing on a villager profession outside
+  its skin array.
 - Familiars keep their owner across a respawn — the player entity they held gets replaced.
 - Superheroes Unlimited event handlers skip entities they cannot affect.
 - BetterQuesting opens on the first chapter.
 
-## Diagnostics
+---
 
-All off by default, all measured rather than guessed.
+## What you can configure
 
-- `/spt` — what each patch has actually done since the last summary.
-- `/spt cherry` — reads Et Futurum's live cherry generator: whether it exists, the rarity in use,
-  its real biome list, and whether the biome underfoot is in it.
-- `/spt leaves` — every registered leaf block by registry name, for pasting into a shaderpack's
-  `block.properties`. Modern packs list leaves in modern Minecraft names, so on 1.7.10 only vanilla
-  leaves wave in the wind and every modded leaf stands still.
-- Experience at death, at the clone and after the respawn.
-- `ForgeData/PlayerPersisted` contents at login and logout — how a bad save was told from a bad load.
-- Dimension change timing, with chunks demanded against chunks generated.
+Things the mods hardcode and never exposed. All in `config/sondplaytweaks.cfg`, alongside a switch
+for every patch above.
+
+| | |
+|---|---|
+| `orespawnAltarRarity` | One chunk in N for the King altar — the temple whose chest holds both the King and the Queen egg. OreSpawn hardcodes 2000. |
+| `orespawnOreTreeRarity` | One chunk in N for the giant ore tree. OreSpawn hardcodes 50. Ordinary big trees are a different generator and untouched. |
+| `caveVineAttempts` | Placement attempts per chunk for cave vines and glow berries. Et Futurum hardcodes 20. |
+| `cherryBiomeTypesAdd` | Extra biome dictionary types that may grow cherry trees, on top of the `MOUNTAIN` Et Futurum allows. Nether, End, ocean, river, beach and mushroom are refused whatever you write. |
+| `honestChunkSendDims` | Which dimensions wait for their own population before the chunk is sent. |
+| `statsIntervalSeconds` | How often the counters print, or `0` to silence them. |
 
 ---
 
-## Compatibility
+## Diagnostics
 
-**No mixin here targets a vanilla class.** Every target is a mod class, named as a string. Four
-patches do reference `net.minecraft.client.*` — the azalea in a flower pot, two AoA HUD patches and
-the Enchanting Plus packet fix — but they reach rendering through the mod's own class or through
-GTNHLib's pottable-plant API, never by mixing into `RenderBlocks`. Sixteen mixins already fight over
-that class in the pack this was built for; a seventeenth is not a contribution.
+Off by default. Each exists because a bug could not be attributed from the log.
 
-**Nothing here uses `@Overwrite` on a vanilla class.** A hard overwrite deletes the method body and
-destroys the injection points every other mod depends on. This is not hypothetical — in the pack
-this mod was built for, `noleafdecay-1.0fork1` overwrites `BlockLeaves.func_149674_a` at priority
-1000, which kills BugTorch's `@At("STORE")` injection at priority 100 and takes the game down at
-boot with a `MixinApplyError` into `NoClassDefFoundError`.
+- **`/spt`** — what each patch has actually done since the last summary. It was these counters that
+  exposed a `Long.MIN_VALUE` overflow silently cancelling 123,352 handlers against zero scans.
+- **`/spt cherry`** — reads Et Futurum's live cherry generator: whether it exists at all, the
+  rarity actually in use, its real biome list, and whether the biome underfoot is in it.
+- **`/spt leaves`** — every registered leaf block by registry name, for a shaderpack's
+  `block.properties`. Modern packs list leaves in modern Minecraft names, so on 1.7.10 only vanilla
+  leaves wave in the wind and every modded leaf stands still.
+- **Experience probe** — XP at death, at the clone, and after the respawn.
+- **Persisted-data probe** — `ForgeData/PlayerPersisted` at login and logout. This is what told a
+  bad save apart from a bad load.
+- **Dimension probe** — time per dimension change, chunks demanded against chunks generated.
 
-Targeting mod classes rather than a vanilla superclass is also why these patches reach anything at
-all: a subclass that overrides the method escapes a superclass overwrite, which is precisely why the
-leaf-decay mods that patch `BlockLeaves` never covered OreSpawn.
+---
 
-Known to run alongside: UniMixins, lwjgl3ify, RetroFuturaBootstrap, Angelica, ArchaicFix, Hodgepodge,
-BugTorch, FalsePatternLib, GTNHLib.
+## Known incompatibilities
+
+- **`noleafdecay-1.0fork1`** `@Overwrite`s `BlockLeaves.func_149674_a` at priority 1000, which
+  kills BugTorch's `@At("STORE")` injection at priority 100 and takes the game down at boot with a
+  `MixinApplyError` into `NoClassDefFoundError`. That is between those two mods, not this one — but
+  it is also why leaf decay needs targeting per class.
+- **Angelica removes `optifine`, `fastcraft` and `optimizationsandtweaks`** from the boot entirely
+  through a hardcoded list. Nothing here fights that.
+- **Any mod that `@Overwrite`s a method this patches** wins, and that patch silently does nothing.
+  `defaultRequire: 0` means it logs and the game keeps running. If a patch seems inert, that is the
+  first thing to check.
+
+**Probable, not confirmed.** Anything else redirecting the same mod methods — a second OreSpawn
+tweak mod, a second NEI performance mod, another PlayerPersisted rewriter. Load order decides, and
+whichever loses does so quietly.
+
+---
+
+## Deliberately not done
+
+Investigated and rejected, and staying rejected.
+
+- **Dropped item physics, in any form.** `EntityItem.onUpdate` measured 7.50 ms/tick, 20% of entity
+  time — and it is still not a target. `EntityItem` already overrides `handleWaterMovement` with a
+  leaner version; the cost scales with item count, not with the method, and that item count came
+  from deliberately killing hundreds of bosses. Every way to attack it changes physics for every
+  item from every mod, caches a value that goes stale when water changes, or deletes loot.
+- **Asynchronous entity AI.** Leaf archived their own `AsyncGoalExecutor` after four months of
+  correctness bugs, and theirs was a single lock-free thread rather than anything exotic.
+- **`chunkLoadOverride` / `dummyChunk`.** Pathfinding never reaches disk in this configuration —
+  0.3 ms/tick through a map hit, no `loadChunk` beneath it. Hodgepodge already closes it.
+- **Bundling OptimizationsAndTweaks.** 301 mixins, 106 mods most packs do not have, no usable
+  licence, and its own maintainer confirms it does not touch `updateAITasks` — the actual
+  bottleneck here.
+
+**Still open, measured, not yet written:** ExtrabiomesXL leaf decay (**2.85 ms/tick**, 29% of all
+block-tick time — same fault as OreSpawn's, covered by neither Hodgepodge nor BugTorch), and
+`findSomethingToAttack` sorting the full entity list before filtering it.
 
 ---
 
@@ -140,33 +231,8 @@ POLYMC_LIBS   PolyMC's libraries folder
 MODS          the mods folder of the instance being patched
 ```
 
-Classpath order, and which mixin phase a target belongs in, are covered in
-[`CONTRIBUTING.md`](CONTRIBUTING.md). Both have cost a released build.
-
----
-
-## Roadmap
-
-Ordered by measured cost. Numbers are ms per tick from a 20-minute spark profile on a deliberately
-overloaded world (hundreds of OreSpawn bosses fighting), server thread total **75.96 ms/tick**
-against a 50 ms budget.
-
-| Next | Measured |
-|---|---|
-| **ExtrabiomesXL leaf decay.** `BlockLeafEbxl` overrides `updateTick` and, like OreSpawn's, is covered by neither Hodgepodge's BFS decay nor BugTorch. | **2.85 ms/tick**, 29% of all block-tick time |
-| `findSomethingToAttack` sorts the full entity list before filtering it. | `GiantRobot` 0.02, `Hammerhead` 0.05, `Godzilla` 0.03 ms/tick |
-
-Two things were looked at and **rejected**, and stay rejected:
-
-- **Dropped item behaviour, in any form.** `EntityItem.onUpdate` measured 7.50 ms/tick, 20% of
-  entity time. It is not a target: `EntityItem` already overrides `Entity.handleWaterMovement` with
-  a leaner version, the cost scales with item count rather than with the method, and that item count
-  came from deliberately killing hundreds of bosses. Every way to attack it either changes physics
-  for every item from every mod, caches a value that goes stale when water changes, or deletes loot
-  the player wanted.
-- **`chunkLoadOverride` / `dummyChunk`.** Pathfinding never reaches disk in this configuration —
-  0.3 ms/tick through a fastutil map hit, with no `loadChunk` beneath it. Hodgepodge's
-  `preventLoadingChunksWhenPathfinding` already closes it.
+Classpath order, mixin phase selection, and the populate-offset rule are in
+[`CONTRIBUTING.md`](CONTRIBUTING.md). All three have cost a released build.
 
 ---
 
