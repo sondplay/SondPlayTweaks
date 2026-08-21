@@ -247,6 +247,13 @@ public final class Cfg {
      */
     public static String cherryBiomeTypesAdd = "HILLS,FOREST";
 
+    /**
+     * Stops NEI building the anvil repair recipe cache, which allocates about 23 million
+     * ItemStacks on a client-side thread and takes memory to 99% within two minutes of loading a
+     * world. Costs the repair tab in the NEI panel and nothing else. See MixinNEIRepairCache.
+     */
+    public static boolean neiSkipRepairCache = true;
+
     public static String honestChunkSendDims = "80,81,82,83,84,85";
 
     /**
@@ -413,6 +420,11 @@ public final class Cfg {
           + "#                       metadata 0, so spruce, birch and jungle all came out oak.\n"
           + "#\n"
           + "# --- other mods ----------------------------------------------------------------------\n"
+          + "# neiSkipRepairCache    NEI builds an anvil repair cache by walking its item list\n"
+          + "#                       against itself, deep-copying NBT for every pair - about 23\n"
+          + "#                       million ItemStacks, on a client thread, taking memory to 99%\n"
+          + "#                       within two minutes of loading a world. Costs the repair tab\n"
+          + "#                       in the NEI panel and nothing else; anvils work normally.\n"
           + "# superheroesGuard      skips Superheroes Unlimited event handlers for entities they\n"
           + "#                       cannot affect\n"
           + "# wakandaBiomeFix       lets the Superheroes Unlimited Wakanda map work in every jungle.\n"
@@ -451,6 +463,7 @@ public final class Cfg {
         }
 
         orespawnLeaves       = bool(p, "orespawnLeaves", orespawnLeaves);
+        neiSkipRepairCache   = bool(p, "neiSkipRepairCache", neiSkipRepairCache);
         superheroesGuard     = bool(p, "superheroesGuard", superheroesGuard);
         orespawnPathThrottle = bool(p, "orespawnPathThrottle", orespawnPathThrottle);
         worldgenCascadeFixes = bool(p, "worldgenCascadeFixes", worldgenCascadeFixes);
@@ -540,6 +553,7 @@ public final class Cfg {
              * in the same commit.
              */
             w.write("orespawnLeaves=" + orespawnLeaves + "\n");
+            w.write("neiSkipRepairCache=" + neiSkipRepairCache + "\n");
             w.write("superheroesGuard=" + superheroesGuard + "\n");
             w.write("orespawnPathThrottle=" + orespawnPathThrottle + "\n");
             w.write("worldgenCascadeFixes=" + worldgenCascadeFixes + "\n");

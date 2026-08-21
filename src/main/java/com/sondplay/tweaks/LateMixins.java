@@ -97,6 +97,10 @@ public class LateMixins implements ILateMixinLoader {
             mixins.add("MixinAzaleaPottable");
         }
 
+        if (has(loadedMods, "NotEnoughItems")) {
+            mixins.add("MixinNEIRepairCache");
+        }
+
         if (has(loadedMods, "eplus")) {
             mixins.add("MixinEnchantingPlusClientPacket");
         }
