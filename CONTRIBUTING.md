@@ -60,3 +60,69 @@ the only dependable route here.
 
 `bash build.sh`. See the README for why there is no Gradle. Keep `SondPlayTweaks.VERSION` and the
 `VERSION` variable in `build.sh` in sync — the script refuses to build otherwise.
+
+**Before adding a populate offset, read the generator's first instructions.** There is no
+convention about where the +8 lives — it is per-class, and both halves of it exist in vanilla:
+
+    WorldGenMinable       x+8, z+8 at the top of generate    -> the caller adds nothing
+    WorldGenLakes(Meta)   iinc -8 at the top of generate     -> the caller adds +8
+    WorldGenHellLava      no adjustment                      -> the caller adds +8
+    WorldGenRubberTree    no adjustment                      -> the caller adds +8
+
+A call site with no `+8` is therefore not evidence of a bug. `javap -c` on the generator and look at
+the first few instructions of `func_76484_a` before deciding anything.
+
+This cost a released build. v0.9.1 offset Biomes O' Plenty's quartz call, which self-offsets — the
+result was +16, the vein was pushed out of the chunk, and it *created* a cascade at a line that had
+never appeared in the log before. BoP's share went from 980 to 1260 events, and the patch was read
+as "applied but not working" for an entire session because the stacktrace showed the handler in the
+call chain. Confirmation that an injection applied says nothing about whether it was right.
+
+The check that would have caught it in seconds: ArchaicFix fixes this same family of bugs in
+vanilla, and its `MixinChunkProviderHell` redirects `WorldGenHellLava` and nothing else. When a
+patch for the same bug already exists somewhere, compare against its target list first.
+
+**`@Redirect` demands the exact owner type of the call.** Naming a supertype fails at apply time
+with `InvalidInjectionException: Found unexpected argument type ... expected ...`, which takes the
+game down at init. When the owner belongs to the target mod and is therefore not on this project's
+compile classpath, use `@ModifyArgs` instead — it takes only an `Args` box and never names the
+owner. Observed on MineFactory Reloaded's `WorldGenLakesMeta`.
+
+**Never build a Java string literal through a shell heredoc.** A `\n` written inside a Python
+heredoc reaches Python as a real newline, which lands in the `.java` file as a literal line break
+inside the string and fails to compile. This has now cost three build cycles. Edit the file
+directly, or write the script to disk first and run it as a file — the heredoc is the trap, not
+Python.
+
+**`deobfed.jar` is vanilla; the game runs Forge.** They are not the same class. Forge rewrites
+several vanilla methods, and a check you found in vanilla may live somewhere else at runtime.
+
+Observed: vanilla keeps the "is this chunk populated" test inside `World.setBlock`
+(`func_147465_d`). Forge pulls it out into `markAndNotifyBlock`, a method Forge adds, and has
+`setBlock` call that. A `@Redirect` aimed at `func_147465_d` therefore scanned **zero** targets and,
+with `defaultRequire: 1`, killed the boot with `InjectionError: ... (0/1) succeeded`.
+
+Before targeting any vanilla method, disassemble it from **forgeSrc**, not from `deobfed.jar`. Use
+`deobfed.jar` only to look up SRG member names.
+
+Two follow-on rules from the same crash:
+
+- **Forge-added methods are not SRG-renamed.** `markAndNotifyBlock` is literally that at runtime.
+  When one injection mixes a Forge name with a vanilla SRG name, `remap = false` is the honest
+  setting: it makes Mixin take both exactly as written.
+- **Put `require = 0` on any patch that is an improvement rather than a necessity.** A miss should
+  degrade to "the patch does nothing", never to a boot failure. A counter in `/spt` is what tells
+  the two apart afterwards.
+
+**A `World` under construction is not a finished `World`.** `World.<init>` calls
+`WorldServer.initialize()` → `createSpawnPosition()`, which places blocks — and all of that runs
+*before* the `WorldServer` constructor has assigned its `PlayerManager`. Any injection reached from
+`setBlock` must therefore tolerate a null `PlayerManager`, a null spawn point, and a world that is
+not yet in `DimensionManager`.
+
+This crashed every new world with `NullPointerException: ... func_73040_p() is null`, and it did not
+show up in normal play at all — the patch had already been tested by loading an existing world.
+
+Rule: for anything injected into a path that worldgen can reach, ask what state exists *the first
+time the method is called on a brand new world*, not what exists once the game is running. And test
+a fresh world before calling such a patch done.

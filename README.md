@@ -10,7 +10,7 @@ was inferred rather than measured, it says so.
 ```
 Minecraft   1.7.10
 Requires    UniMixins
-Version     0.5.3
+Version     0.9.46
 ```
 
 ---
@@ -157,6 +157,77 @@ Three details that are easy to get wrong:
 
 Every mob in the game reaches this method, so scope is a single byte field read after the first
 call per navigator. Vanilla AI keeps its own backoff untouched.
+
+---
+
+### Everything added since 0.5.3
+
+The three sections above are written out in full because each one needed a long explanation to
+justify it. The rest are listed rather than argued: every one of them has its reasoning in the
+comment at the top of its own mixin, and its switch is documented in `config/sondplaytweaks.cfg`.
+
+**Advent of Ascension**
+
+| Patch | Switch |
+|---|---|
+| 36 mobs asked which players were near them by walking every chunk in a box, every tick. Answered from the player list — same members, same test. | `aoaPlayerScan` |
+| Five Creeponia creepers ran a 41×21×41 crowd scan *before* the height and difficulty tests that had already rejected the spawn. | `aoaSpawnCheckOrder` |
+| 102 projectiles pushed trail particles into the client renderer from the server thread — a data race, and past 4000 particles an O(n) arraycopy per add. | `aoaProjectileParticles` |
+| The boss bar rebuilt 45 texture paths every frame of a fight. | `aoaBossBarCache` |
+| The HUD allocated a fresh `ConfigurationHelper` every frame to read one boolean, and rebuilt the scaled-resolution object with it. | `aoaHudGarbage`, `aoaHudScaledCache` |
+| **AoA rebuilt the shared `ForgeData/PlayerPersisted` tag from its own keys and wrote it back over the top**, so every save wiped what other mods kept there: Morph's entire morph list, every Hats unlock, the worn hat. | `aoaPersistedDataMerge` |
+
+**OreSpawn**
+
+| Patch | Switch |
+|---|---|
+| The King, Queen and Godzilla heads walked a 64-block box looking for their own parent every tick. | `orespawnBossHeadCache` |
+| The three worm sizes scanned for a target every tick, with no cooldown and no client-side guard. | `orespawnWormThrottle` |
+| The King altar is hardcoded at one chunk in 2000 and the giant ore tree at one in 50, neither configurable. | `orespawnAltarRarity`, `orespawnOreTreeRarity` |
+| The beaver fells a whole tree and then built the drop with metadata 0, so spruce, birch and jungle all came out oak. | `beaverRealWoodType` |
+| **The cut trees.** Hodgepodge's fastload sends a chunk as soon as it has been ticked once; OreSpawn then builds its trees with raw writes that send no packet, so what it adds after that never reaches the screen. | `honestChunkSendDims` |
+
+**Worldgen cascades**
+
+| Patch | Switch |
+|---|---|
+| BuildCraft oil, Tropicraft flowers and LootGames dungeons read outside the chunk they are populating, forcing that neighbour to generate, which populates, and cascades. Biomes O' Plenty and MineFactory Reloaded dropped the `+8` populate offset on some generators. | `worldgenCascadeFixes` |
+| ExtrabiomesXL indexes a sixteen-entry array with raw water-plant metadata and crashes on anything larger. | `extrabiomesMetaGuard` |
+
+**Et Futurum Requiem**
+
+| Patch | Switch |
+|---|---|
+| The levitation potion is only registered when `enableShulker` is on, but the shulker bullet reads it with no guard — one bullet with shulkers off is a ticking-entity crash. | `etfuturumShulkerBulletGuard` |
+| Extra Utilities walls are ForgeMultipart microblocks, not blocks, so the lantern refused to stand on them while standing on the vanilla wall beside them. | `lanternOnModdedWalls` |
+| Azalea was never marked pottable, and forced into a pot it drew as nothing. Both halves go through GTNHLib's `IFlowerPottable` rather than a seventeenth mixin on `RenderBlocks`. | `flowerPotAzalea` |
+| Cave vine placement attempts per chunk are hardcoded at 20 with no setting. | `caveVineAttempts` |
+| Cherry trees generate only in `MOUNTAIN` minus eleven other types, which is narrow enough to look broken. Widened by type. | `cherryBiomeTypesAdd` |
+
+**Lucky Block**
+
+| Patch | Switch |
+|---|---|
+| The mod reads its drop config through a JDK JavaScript engine. Java 15 removed Nashorn, so on Java 17 it rejects its own file — a literal `200` included. **100 of its 176 drops loaded broken.** | `luckyExpressions` |
+| A drop naming an unregistered block handed `null` to a falling-block entity and took the world down on its next tick. | `luckyBlockNameGuard` |
+
+**Everything else**
+
+| Patch | Switch |
+|---|---|
+| Enchanting Plus casts the *client* net handler to the server one when decoding its own packets, so any message the server sends back throws inside netty and drops the connection. The value that cast produces is never read. | `eplusClientPacketFix` |
+| Superheroes Unlimited compares the biome by identity against one vanilla jungle, so JungleHills, JungleEdge and every modded jungle silently fail while savanna works. | `wakandaBiomeFix` |
+| The Wakanda citizen's villager profession is clamped into the range its skin array has, instead of throwing. | `wakandaCitizenSkin` |
+| A familiar loses its owner across a respawn, because the player entity it held was replaced. | `familiarsRelinkOnRespawn` |
+| BetterQuesting opens on whichever chapter it feels like. | `bqOpenFirstChapter` |
+
+**Diagnostics.** `xpDeathProbe` prints experience at death, at the clone and after the respawn.
+`persistedProbe` prints what is in `ForgeData/PlayerPersisted` at login and logout, which is how a
+bad save was told apart from a bad load. `dimensionProbe` times a dimension change and reports how
+many chunks it demanded against how many had to be generated. `extrabiomesLeafProbe` counts leaf
+decay and changes nothing. `/spt cherry` reads Et Futurum's live cherry generator by reflection —
+recomputing its rule instead was useless, because a recomputation agrees with itself while the game
+generates nothing.
 
 ---
 

@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.9.46
+
+Everything between 0.5.3 and here, released at once. Those forty-one versions were built and run
+in the pack this mod exists for, but they were never committed, so there is no per-version history
+to publish and inventing one would be a lie. What follows is grouped by the mod being patched.
+
+**A crash, and where it came from.** Et Futurum registers its levitation potion only when
+`enableShulker` is on, but the shulker bullet reads it with no guard. The first attempt at the fix
+wrote `-1` as a sentinel and checked for it later — which does not survive EndlessIDs, whose own
+mixin on `PotionEffect` widens the id space and does not preserve a value written that way. The
+guard reads `Potion.potionTypes` directly now. Looking for a value you wrote yourself is not a
+check.
+
+**The Lucky Block was never reading its own config on Java 17.** The mod evaluates its drop file
+through a JDK JavaScript engine, and Java 15 removed Nashorn, so the lookup returns null and the
+mod rejects everything — a literal `200` included. A hundred of its hundred and seventy-six drops
+loaded broken. A drop naming an unregistered block separately handed `null` to a falling-block
+entity and took the world down on its next tick.
+
+**Morphs and hats were being deleted on every save.** AoA rebuilt the shared
+`ForgeData/PlayerPersisted` tag from its own keys and wrote it back over the top of whatever else
+lived there. Its keys are merged in now; AoA sees no difference.
+
+**Advent of Ascension, performance.** Thirty-six mobs asked which players were nearby by walking
+every chunk in a box every tick; five Creeponia creepers ran a 41x21x41 crowd scan before the tests
+that had already rejected the spawn; a hundred and two projectiles pushed particles into the client
+renderer from the server thread; the boss bar rebuilt forty-five texture paths per frame; the HUD
+allocated a config helper per frame to read one boolean.
+
+**OreSpawn.** Boss head parent lookups and worm target scans are cached and throttled. The King
+altar and the giant ore tree have configurable rarity, which the mod hardcodes at 2000 and 50. The
+beaver drops the wood it actually cut instead of oak. And the cut trees: Hodgepodge's fastload
+sends a chunk as soon as it has been ticked once, while OreSpawn builds its trees with raw writes
+that send no packet, so anything added after that never reached the screen.
+
+**Worldgen cascades.** BuildCraft oil, Tropicraft flowers and LootGames dungeons read outside the
+chunk they are populating; Biomes O' Plenty and MineFactory Reloaded dropped the `+8` populate
+offset on some generators. Read `CONTRIBUTING.md` before touching another one of these — v0.9.1
+offset a Biomes O' Plenty generator that already self-offsets, and *created* a cascade that had
+never appeared in the log before.
+
+**Et Futurum, the rest.** Lanterns stand on Extra Utilities microblock walls. Azalea goes into a
+flower pot and is visible once it is there, through GTNHLib's `IFlowerPottable` rather than a
+seventeenth mixin fighting over `RenderBlocks`. Cave vine attempts per chunk and the cherry tree
+biome list are both configurable, neither being so in the mod.
+
+**Smaller ones.** Enchanting Plus no longer drops the connection when the server replies to its
+packets. The Wakanda map works in every jungle rather than one. A familiar keeps its owner across a
+respawn. BetterQuesting opens on the first chapter.
+
+**Diagnostics.** `xpDeathProbe`, `persistedProbe`, `dimensionProbe` and `/spt cherry`. Each exists
+because a bug could not be attributed from the log, and each is off by default.
+
+**Config.** Up to 0.9.12 the save routine wrote nine of seventeen keys, so anything set in the
+other eight survived one session and was quietly dropped on the next boot. Every key is written
+now.
+
+**Build.** The classpath roots are environment variables with working defaults. The published
+script had named an instance that was already deleted, which meant the repository could not be
+built by anyone, its author included.
+
+
 ## 0.5.3
 
 Two bugs the counters found on the first run that produced any.
