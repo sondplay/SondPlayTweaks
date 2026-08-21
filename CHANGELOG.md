@@ -1,66 +1,61 @@
 # Changelog
 
-## 0.9.46
+## 0.9.47
 
-Everything between 0.5.3 and here, released at once. Those forty-one versions were built and run
-in the pack this mod exists for, but they were never committed, so there is no per-version history
-to publish and inventing one would be a lie. What follows is grouped by the mod being patched.
+Everything between 0.5.3 and here, released at once. Those versions were built and played in the
+pack this mod exists for but never committed, so there is no per-version history to publish and
+inventing one would be a lie.
 
-**A crash, and where it came from.** Et Futurum registers its levitation potion only when
-`enableShulker` is on, but the shulker bullet reads it with no guard. The first attempt at the fix
-wrote `-1` as a sentinel and checked for it later — which does not survive EndlessIDs, whose own
-mixin on `PotionEffect` widens the id space and does not preserve a value written that way. The
-guard reads `Potion.potionTypes` directly now. Looking for a value you wrote yourself is not a
-check.
+**Crashes fixed**
 
-**The Lucky Block was never reading its own config on Java 17.** The mod evaluates its drop file
-through a JDK JavaScript engine, and Java 15 removed Nashorn, so the lookup returns null and the
-mod rejects everything — a literal `200` included. A hundred of its hundred and seventy-six drops
-loaded broken. A drop naming an unregistered block separately handed `null` to a falling-block
-entity and took the world down on its next tick.
+- Shulker bullet with `enableShulker` off — Et Futurum only registers its levitation potion with
+  that switch on, and the bullet read it with no guard. The first fix wrote a `-1` sentinel and
+  looked for it later, which does not survive EndlessIDs; it reads the potion table directly now.
+- Lucky Block drop naming an unregistered block, which handed `null` to a falling-block entity.
+- ExtrabiomesXL water plants on metadata above 15.
+- Wakanda citizen with a villager profession outside its skin array.
+- Enchanting Plus dropping the connection on any server reply, from casting the client net handler
+  to the server one.
 
-**Morphs and hats were being deleted on every save.** AoA rebuilt the shared
-`ForgeData/PlayerPersisted` tag from its own keys and wrote it back over the top of whatever else
-lived there. Its keys are merged in now; AoA sees no difference.
+**Data loss fixed**
 
-**Advent of Ascension, performance.** Thirty-six mobs asked which players were nearby by walking
-every chunk in a box every tick; five Creeponia creepers ran a 41x21x41 crowd scan before the tests
-that had already rejected the spawn; a hundred and two projectiles pushed particles into the client
-renderer from the server thread; the boss bar rebuilt forty-five texture paths per frame; the HUD
-allocated a config helper per frame to read one boolean.
+- **Morphs and hats were deleted on every save.** AoA rebuilt the shared
+  `ForgeData/PlayerPersisted` tag from its own keys and wrote it back over everything else in it.
+- Up to 0.9.12 this mod's own config wrote nine of seventeen keys, so eight settings survived one
+  session and were dropped on the next boot.
 
-**OreSpawn.** Boss head parent lookups and worm target scans are cached and throttled. The King
-altar and the giant ore tree have configurable rarity, which the mod hardcodes at 2000 and 50. The
-beaver drops the wood it actually cut instead of oak. And the cut trees: Hodgepodge's fastload
-sends a chunk as soon as it has been ticked once, while OreSpawn builds its trees with raw writes
-that send no packet, so anything added after that never reached the screen.
+**Broken behaviour fixed**
 
-**Worldgen cascades.** BuildCraft oil, Tropicraft flowers and LootGames dungeons read outside the
-chunk they are populating; Biomes O' Plenty and MineFactory Reloaded dropped the `+8` populate
-offset on some generators. Read `CONTRIBUTING.md` before touching another one of these — v0.9.1
-offset a Biomes O' Plenty generator that already self-offsets, and *created* a cascade that had
-never appeared in the log before.
+- **100 of the Lucky Block's 176 drops were loading broken on Java 17.** It reads its drop file
+  through a JDK JavaScript engine, and Java 15 removed Nashorn.
+- OreSpawn trees arrived cut in half, from Hodgepodge sending the chunk before OreSpawn's raw
+  writes were in it.
+- The OreSpawn beaver dropped oak for every tree it felled.
+- Azalea would not go into a flower pot, and forced in it drew as nothing.
+- Et Futurum lanterns refused Extra Utilities walls, which are microblocks rather than blocks.
+- The Wakanda map worked in exactly one vanilla jungle.
+- Familiars lost their owner across a respawn.
 
-**Et Futurum, the rest.** Lanterns stand on Extra Utilities microblock walls. Azalea goes into a
-flower pot and is visible once it is there, through GTNHLib's `IFlowerPottable` rather than a
-seventeenth mixin fighting over `RenderBlocks`. Cave vine attempts per chunk and the cherry tree
-biome list are both configurable, neither being so in the mod.
+**Performance**
 
-**Smaller ones.** Enchanting Plus no longer drops the connection when the server replies to its
-packets. The Wakanda map works in every jungle rather than one. A familiar keeps its owner across a
-respawn. BetterQuesting opens on the first chapter.
+- OreSpawn boss heads and worms stopped scanning every tick.
+- AoA: 36 mobs walking chunks for nearby players, five creepers running a 41x21x41 scan after the
+  spawn was already rejected, 102 projectiles pushing particles from the server thread, 45 boss-bar
+  texture paths per frame, and a config object allocated per HUD frame.
+- BuildCraft oil, Tropicraft flowers and LootGames dungeons no longer cascade into neighbour
+  chunks; Biomes O' Plenty and MineFactory Reloaded got their `+8` populate offset back.
 
-**Diagnostics.** `xpDeathProbe`, `persistedProbe`, `dimensionProbe` and `/spt cherry`. Each exists
-because a bug could not be attributed from the log, and each is off by default.
+**Now configurable, having been hardcoded**
 
-**Config.** Up to 0.9.12 the save routine wrote nine of seventeen keys, so anything set in the
-other eight survived one session and was quietly dropped on the next boot. Every key is written
-now.
+- OreSpawn King altar (1 in 2000) and giant ore tree (1 in 50).
+- Et Futurum cave vine attempts per chunk (20), and which biome types grow cherry trees.
 
-**Build.** The classpath roots are environment variables with working defaults. The published
-script had named an instance that was already deleted, which meant the repository could not be
-built by anyone, its author included.
+**Diagnostics** — `/spt cherry`, `/spt leaves`, and probes for experience at death,
+`PlayerPersisted` at login and logout, and dimension change timing.
 
+**Build** — classpath roots are environment variables with working defaults. The published script
+named an instance that had already been deleted, so the repository could not be built by anyone,
+its author included.
 
 ## 0.5.3
 

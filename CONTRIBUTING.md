@@ -126,3 +126,89 @@ show up in normal play at all — the patch had already been tested by loading a
 Rule: for anything injected into a path that worldgen can reach, ask what state exists *the first
 time the method is called on a brand new world*, not what exists once the game is running. And test
 a fresh world before calling such a patch done.
+
+---
+
+## Which phase a mixin belongs in, and why it matters
+
+A mixin config listed in the jar manifest under `MixinConfigs` is processed during the
+LaunchWrapper phase, **before FML has added ordinary mod jars to the classpath**. A mixin in that
+config targeting a class that belongs to a regular mod finds nothing, and Mixin drops it with a
+warning rather than an error:
+
+```
+[mixin]: Error loading class: some/mod/SomeClass (ClassNotFoundException)
+[mixin]: @Mixin target some.mod.SomeClass was not found ...
+```
+
+Boot continues and the patch silently never applies. This is not theoretical. It happened to this
+mod's own 0.1.0, and it is still happening in the pack it was built for to another mod's mixin
+targeting `morph.common.morph.MorphState` — that class is present in the Morph jar; it is simply
+not on the classpath yet when the early config is read, and the patch has never once run.
+
+So the split is by what a mixin targets, not by preference:
+
+| Target | Config | Available when |
+|---|---|---|
+| vanilla, Forge, FML | `mixins.sondplaytweaks.json` | LaunchWrapper — already on the classpath |
+| any other mod | `mixins.sondplaytweaks.late.json` | `LoaderState.CONSTRUCTING` |
+
+The late config is registered through GTNHMixins' `ILateMixinLoader`, which ships inside UniMixins.
+It also hands over the set of loaded mod ids, so each patch is gated on its target mod actually
+being installed rather than relying on a not-found warning:
+
+```java
+public List<String> getMixins(Set<String> loadedMods) {
+    List<String> mixins = new ArrayList<String>();
+    if (loadedMods.contains("orespawn")) mixins.add("MixinOreSpawnLeaves");
+    return mixins;
+}
+```
+
+This is why UniMixins is a hard requirement rather than "any Mixin 0.8+ provider".
+
+---
+
+---
+
+### Classpath order is not cosmetic
+
+Minecraft 1.7.10 runs with **MCP class names** (`net.minecraft.entity.Entity`) but **SRG member
+names** (`func_145782_y`, `field_70173_aa`). Without a refmap, whatever member names the compiler
+writes into the bytecode are the names looked up at runtime — so they have to be SRG, or the patch
+dies with `NoSuchMethodError` the first time it runs.
+
+That makes the jar providing `net.minecraft.*` a correctness dependency, not a convenience:
+
+| | |
+|---|---|
+| `deobfed.jar` | Minecraft with **SRG** members — **must come first** |
+| `forgeSrc-1.7.10-10.13.4.1614-1.7.10.jar` | Minecraft with MCP members, plus `cpw.mods.fml.*` and `net.minecraftforge.*` |
+| `+unimixins-all-1.7.10-0.3.1.jar` | Mixin annotations and GTNHMixins |
+| the target mod's jar | resolving `targets` in late mixins |
+
+Both Minecraft jars carry `net.minecraft.*`. With the SRG one first, `javac` resolves vanilla
+members to SRG. Forge's and FML's own classes exist only in `forgeSrc` and are not obfuscated, so
+they come from there safely.
+
+This is checkable, and worth checking after any build that touches vanilla members:
+
+```
+javap -c -p com.sondplay.tweaks.mixins.early.MixinASMEventHandler \
+  | grep -oE '// (Method|Field) net/minecraft[^ ]*'
+
+// Field  net/minecraft/entity/player/EntityPlayer.field_71071_by:...
+// Method net/minecraft/item/ItemStack.func_77973_b:()Lnet/minecraft/item/Item;
+```
+
+Anything readable in that output that is not under `net.minecraftforge` is a bug waiting to fire.
+
+Compile with JDK 8, or with a newer JDK targeting 8. The **runtime** is Java 17+ — only the
+emitted bytecode has to be Java 8, because Mixin merges these methods into classes compiled for
+Java 6.
+
+The lack of a reproducible build is the main open weakness here: `deobfed.jar` is produced locally
+rather than fetched. Moving to [RetroFuturaGradle](https://github.com/GTNewHorizons/RetroFuturaGradle)
+would fix that and generate a proper refmap, at the cost of pulling down all of Minecraft and MCP.
+
+---
