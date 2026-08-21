@@ -6,9 +6,10 @@
   "target": "@env(DEFAULT)",
   "mixins": [
     "MixinASMEventHandler",
+    "MixinChunkSendGate",
     "MixinPathNavigateThrottle"
   ],
   "injectors": {
-    "defaultRequire": 1
+    "defaultRequire": 0
   }
 }

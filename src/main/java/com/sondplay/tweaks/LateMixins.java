@@ -49,10 +49,82 @@ public class LateMixins implements ILateMixinLoader {
         List<String> mixins = new ArrayList<String>();
 
         boolean oreSpawn = has(loadedMods, "orespawn");
+        if (oreSpawn) mixins.add("MixinOreSpawnLeaves");
+
+        // Cascading-worldgen fixes. Each is gated on its own mod so an absent mod is simply not
+        // requested, rather than producing a "target not found" warning at boot.
+        if (has(loadedMods, "BuildCraft|Energy")) mixins.add("MixinBuildCraftOilPopulate");
+        if (has(loadedMods, "tropicraft"))        mixins.add("MixinTropicraftTallFlower");
+        if (has(loadedMods, "lootgames"))         mixins.add("MixinLootGamesStructure");
+        if (has(loadedMods, "BiomesOPlenty"))     mixins.add("MixinBoPHellPopulate");
+        if (has(loadedMods, "MineFactoryReloaded")) mixins.add("MixinMFRWorldGen");
+        if (has(loadedMods, "ExtrabiomesXL")) {
+            mixins.add("MixinExtraBiomesLeafProbe");
+            mixins.add("MixinExtraBiomesWaterPlant");
+        }
+        if (has(loadedMods, "sus")) {
+            mixins.add("MixinWakandaMap");
+            mixins.add("MixinWakandaNativeSkin");
+        }
         if (oreSpawn) {
-            mixins.add("MixinOreSpawnLeaves");
+            mixins.add("MixinOreSpawnBossHead");
+            mixins.add("MixinOreSpawnWorm");
+            mixins.add("MixinOreSpawnAltarRarity");
+            mixins.add("MixinOreSpawnTreeProbe");
+            mixins.add("MixinBeaverWoodType");
         }
 
+        if (has(loadedMods, "betterquesting")) {
+            mixins.add("MixinBetterQuestingFirstChapter");
+        }
+
+        // Nomeia classes do Extra Utilities e do ForgeMultipart, entao so e pedido com os tres.
+        if (has(loadedMods, "etfuturum") && has(loadedMods, "ExtraUtilities")
+                && has(loadedMods, "ForgeMultipart")) {
+            mixins.add("MixinLanternOnMultipartWall");
+        }
+
+        if (has(loadedMods, "etfuturum")) {
+            mixins.add("MixinEtFuturumShulkerBullet");
+            mixins.add("MixinCaveVineAttempts");
+        }
+
+        // Cita o IFlowerPottable do GTNHLib, entao so e pedido com os dois. Sem o GTNHLib a
+        // interface nao existe e o Mixin cairia ao carregar a classe, coisa que require = 0 nao
+        // segura -- e sem ele o patch tambem nao teria efeito, porque quem pergunta pela interface
+        // sao os mixins DELE no BlockFlowerPot e no RenderBlocks.
+        if (has(loadedMods, "etfuturum") && has(loadedMods, "gtnhlib")) {
+            mixins.add("MixinAzaleaPottable");
+        }
+
+        if (has(loadedMods, "eplus")) {
+            mixins.add("MixinEnchantingPlusClientPacket");
+        }
+
+        if (has(loadedMods, "lucky")) {
+            mixins.add("MixinLuckyScriptEngine");
+            mixins.add("MixinLuckyFallingBlockName");
+        }
+
+        // Gated on the API alone: the three fam packs all subclass its Familiar, so patching the
+        // base class once covers DefaultMobPack, ExtendedFamPack and HerobrineFamPack.
+        if (has(loadedMods, "FamiliarsAPI")) {
+            mixins.add("MixinFamiliarOwnerRelink");
+        }
+
+        if (has(loadedMods, "nevermine")) {
+            mixins.add("MixinAoAPlayerScan");
+            mixins.add("MixinAoACreeponiaSpawnY19");
+            mixins.add("MixinAoACreeponiaSpawnY50");
+            mixins.add("MixinAoAProjectileFX");
+            mixins.add("MixinAoABossBar");
+            mixins.add("MixinAoAHudGarbage");
+            mixins.add("MixinAoAHudScaled");
+            mixins.add("MixinAoAPersistedData");
+        }
+
+        // No fim, depois de todos os blocos: uma linha impressa no meio sub-reporta o pedido e
+        // faz parecer que um mixin nao foi requisitado quando so foi requisitado mais adiante.
         Log.info("late mixins: OreSpawn " + (oreSpawn ? "present" : "absent")
                 + " -> requesting " + mixins);
         return mixins;

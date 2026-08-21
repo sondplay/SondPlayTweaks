@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.9.47
+
+Everything between 0.5.3 and here, released at once. Those versions were built and played in the
+pack this mod exists for but never committed, so there is no per-version history to publish and
+inventing one would be a lie.
+
+**Crashes fixed**
+
+- Shulker bullet with `enableShulker` off — Et Futurum only registers its levitation potion with
+  that switch on, and the bullet read it with no guard. The first fix wrote a `-1` sentinel and
+  looked for it later, which does not survive EndlessIDs; it reads the potion table directly now.
+- Lucky Block drop naming an unregistered block, which handed `null` to a falling-block entity.
+- ExtrabiomesXL water plants on metadata above 15.
+- Wakanda citizen with a villager profession outside its skin array.
+- Enchanting Plus dropping the connection on any server reply, from casting the client net handler
+  to the server one.
+
+**Data loss fixed**
+
+- **Morphs and hats were deleted on every save.** AoA rebuilt the shared
+  `ForgeData/PlayerPersisted` tag from its own keys and wrote it back over everything else in it.
+- Up to 0.9.12 this mod's own config wrote nine of seventeen keys, so eight settings survived one
+  session and were dropped on the next boot.
+
+**Broken behaviour fixed**
+
+- **100 of the Lucky Block's 176 drops were loading broken on Java 17.** It reads its drop file
+  through a JDK JavaScript engine, and Java 15 removed Nashorn.
+- OreSpawn trees arrived cut in half, from Hodgepodge sending the chunk before OreSpawn's raw
+  writes were in it.
+- The OreSpawn beaver dropped oak for every tree it felled.
+- Azalea would not go into a flower pot, and forced in it drew as nothing.
+- Et Futurum lanterns refused Extra Utilities walls, which are microblocks rather than blocks.
+- The Wakanda map worked in exactly one vanilla jungle.
+- Familiars lost their owner across a respawn.
+
+**Performance**
+
+- OreSpawn boss heads and worms stopped scanning every tick.
+- AoA: 36 mobs walking chunks for nearby players, five creepers running a 41x21x41 scan after the
+  spawn was already rejected, 102 projectiles pushing particles from the server thread, 45 boss-bar
+  texture paths per frame, and a config object allocated per HUD frame.
+- BuildCraft oil, Tropicraft flowers and LootGames dungeons no longer cascade into neighbour
+  chunks; Biomes O' Plenty and MineFactory Reloaded got their `+8` populate offset back.
+
+**Now configurable, having been hardcoded**
+
+- OreSpawn King altar (1 in 2000) and giant ore tree (1 in 50).
+- Et Futurum cave vine attempts per chunk (20), and which biome types grow cherry trees.
+
+**Diagnostics** — `/spt cherry`, `/spt leaves`, and probes for experience at death,
+`PlayerPersisted` at login and logout, and dimension change timing.
+
+**Build** — classpath roots are environment variables with working defaults. The published script
+named an instance that had already been deleted, so the repository could not be built by anyone,
+its author included.
+
 ## 0.5.3
 
 Two bugs the counters found on the first run that produced any.

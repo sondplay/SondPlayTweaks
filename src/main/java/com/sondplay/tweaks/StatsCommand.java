@@ -3,9 +3,14 @@ package com.sondplay.tweaks;
 import net.minecraft.command.ICommand;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockLeaves;
+import net.minecraft.world.biome.BiomeGenBase;
+import net.minecraftforge.common.BiomeDictionary;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -29,7 +34,7 @@ public class StatsCommand implements ICommand {
     /** getCommandUsage */
     @Override
     public String func_71518_a(ICommandSender sender) {
-        return "/spt [reset] — SondPlayTweaks counters since the last summary";
+        return "/spt [reset|cherry|leaves] — counters, where cherry trees generate, or every leaf block by registry name";
     }
 
     /** getCommandAliases */
@@ -41,12 +46,20 @@ public class StatsCommand implements ICommand {
     /** processCommand */
     @Override
     public void func_71515_b(ICommandSender sender, String[] args) {
+        if (args.length > 0 && "leaves".equalsIgnoreCase(args[0])) {
+            leafBlocks(sender);
+            return;
+        }
+        if (args.length > 0 && "cherry".equalsIgnoreCase(args[0])) {
+            cherryBiomes(sender);
+            return;
+        }
         if (args.length > 0 && "reset".equalsIgnoreCase(args[0])) {
-            Stats.drain(0);
+            Stats.drain(-1);
             send(sender, "counters cleared");
             return;
         }
-        String summary = Stats.drain(0);
+        String summary = Stats.drain(-1);
         if (summary == null) {
             send(sender, "nothing counted since the last summary — "
                        + "either no patch had anything to do, or all three are off");
@@ -66,7 +79,7 @@ public class StatsCommand implements ICommand {
     /** addTabCompletionOptions */
     @Override
     public List func_71516_a(ICommandSender sender, String[] args) {
-        if (args.length == 1) return new ArrayList<String>(Arrays.asList("reset"));
+        if (args.length == 1) return new ArrayList<String>(Arrays.asList("reset", "cherry", "leaves"));
         return null;
     }
 
@@ -79,6 +92,190 @@ public class StatsCommand implements ICommand {
     @Override
     public int compareTo(Object other) {
         return func_71517_b().compareTo(((ICommand) other).func_71517_b());
+    }
+
+
+    /**
+     * Why a cherry tree is or is not generating, read out of the running generator.
+     *
+     * WHAT THE FIRST VERSION GOT WRONG. It rebuilt Et Futurum's biome rule from the types and
+     * printed the answer, which tells you what the list SHOULD be and nothing about what it IS. The
+     * generator builds its list once, in its constructor, from BiomeDictionary.getBiomesForType —
+     * so if that ran before some mod finished tagging biomes, or if a mod in this pack added one of
+     * the excluded types to a biome that would otherwise qualify, the real list is different and a
+     * recomputation agrees with itself forever while the game generates nothing.
+     *
+     * So this reads the generator itself: whether the tree generator exists at all, what its biome
+     * list actually holds, what rarity it is actually using, and whether the biome underfoot is in
+     * that list. Reflection by name rather than an import, so this mod still names no Et Futurum
+     * class and simply says so on a pack that does not have it.
+     *
+     * The recomputed list is printed only when it disagrees with the real one — agreement is the
+     * boring case and a wall of biome names buries the line that matters.
+     */
+    private static void cherryBiomes(ICommandSender sender) {
+        List<String> real = null;
+        Boolean genPresent = null;
+        Integer rarity = null;
+
+        try {
+            Class<?> genClass = Class.forName("ganymedes01.etfuturum.world.EtFuturumWorldGenerator");
+            Object gen = genClass.getField("INSTANCE").get(null);
+
+            java.lang.reflect.Field treeField = genClass.getDeclaredField("cherryTreeGen");
+            treeField.setAccessible(true);
+            genPresent = Boolean.valueOf(treeField.get(gen) != null);
+
+            java.lang.reflect.Field biomesField = genClass.getDeclaredField("cherryBiomes");
+            biomesField.setAccessible(true);
+            Object list = biomesField.get(gen);
+            if (list instanceof List) {
+                real = new ArrayList<String>();
+                for (Object o : (List<?>) list) {
+                    if (o instanceof BiomeGenBase) real.add(((BiomeGenBase) o).field_76791_y);
+                }
+                Collections.sort(real);
+            }
+
+            rarity = Integer.valueOf(Class.forName("ganymedes01.etfuturum.configuration.configs.ConfigWorld")
+                    .getField("cherryTreeRarity").getInt(null));
+        } catch (Throwable t) {
+            send(sender, "could not read Et Futurum's generator: " + t);
+        }
+
+        if (genPresent != null && !genPresent.booleanValue()) {
+            send(sender, "cherryTreeGen is NULL — no cherry tree can generate anywhere.");
+            send(sender, "  it is only built when both the cherry wood and the new leaves are enabled");
+        }
+        if (rarity != null) {
+            send(sender, "rarity in use: 1 in " + rarity + (rarity.intValue() <= 0 ? "  (0 = off)" : ""));
+        }
+
+        if (real != null) {
+            send(sender, "generator's own biome list: " + real.size() + " biome(s)");
+            sondplaytweaks$print(sender, real);
+        }
+
+        // O bioma debaixo dos pes, que e a pergunta que importa quando se esta procurando.
+        try {
+            net.minecraft.util.ChunkCoordinates at = sender.func_82114_b();
+            BiomeGenBase here = sender.func_130014_f_().func_72807_a(at.field_71574_a, at.field_71573_c);
+            if (here != null) {
+                String name = here.field_76791_y;
+                boolean ok = real != null && real.contains(name);
+                send(sender, "you are standing in: " + name + (ok ? "  — IS on the list" : "  — is NOT on the list"));
+                send(sender, "  its types: " + sondplaytweaks$types(here));
+            }
+        } catch (Throwable t) {
+            // um remetente sem posicao (console) nao invalida o resto do relatorio
+        }
+
+        send(sender, "widened by us: " + CherryBiomes.added);
+
+        List<String> rule = sondplaytweaks$byRule();
+        if (real == null || !rule.equals(real)) {
+            send(sender, "recomputed from the type rule: " + rule.size() + " biome(s) — DIFFERENT from the above");
+            sondplaytweaks$print(sender, rule);
+        }
+    }
+
+
+    /**
+     * Every registered leaf block, by registry name, in the shape a shaderpack wants.
+     *
+     * WHY THIS EXISTS. A shaderpack does not decide what waves in the wind from the texture; it
+     * decides from the block, through a list of registry names in shaders/block.properties. Modern
+     * packs write that list in modern Minecraft names — oak_leaves, cherry_leaves — and on 1.7.10
+     * only the two vanilla entries, leaves and leaves2, resolve to anything. Every modded leaf is
+     * absent from the list, so every modded leaf stands still while vanilla leaves move.
+     *
+     * Fixing it means pasting the modded names into that file, and guessing them from mod jars is
+     * how you end up with a list that is quietly half wrong. The registry is the only place the
+     * real names exist, and it only exists at runtime.
+     *
+     * Two passes, because not every leaf extends BlockLeaves: some mods ship leaves that only
+     * declare themselves through the treeLeaves ore dictionary entry. Anything found only that way
+     * is printed separately, since it is a weaker claim.
+     */
+    private static void leafBlocks(ICommandSender sender) {
+        List<String> byClass = new ArrayList<String>();
+        List<String> byOreDict = new ArrayList<String>();
+
+        for (Object entry : Block.field_149771_c) {
+            if (!(entry instanceof BlockLeaves)) continue;
+            String name = Block.field_149771_c.func_148750_c(entry);
+            if (name != null) byClass.add(name);
+        }
+
+        try {
+            for (net.minecraft.item.ItemStack stack :
+                    net.minecraftforge.oredict.OreDictionary.getOres("treeLeaves")) {
+                if (stack == null) continue;
+                Block block = Block.func_149634_a(stack.func_77973_b());
+                if (block == null) continue;
+                String name = Block.field_149771_c.func_148750_c(block);
+                if (name != null && !byClass.contains(name) && !byOreDict.contains(name)) {
+                    byOreDict.add(name);
+                }
+            }
+        } catch (Throwable t) {
+            send(sender, "ore dictionary pass failed: " + t);
+        }
+
+        Collections.sort(byClass);
+        Collections.sort(byOreDict);
+
+        send(sender, byClass.size() + " leaf block(s) by class, " + byOreDict.size() + " more by ore dictionary");
+        send(sender, "paste these into block.properties, on the line that already lists leaves:");
+        sondplaytweaks$print(sender, byClass);
+        if (!byOreDict.isEmpty()) {
+            send(sender, "only in the treeLeaves ore dictionary — check these before trusting them:");
+            sondplaytweaks$print(sender, byOreDict);
+        }
+    }
+
+    /** MOUNTAIN minus the eleven types Et Futurum drops. Copied from its generator, not shared. */
+    private static List<String> sondplaytweaks$byRule() {
+        final BiomeDictionary.Type[] excluded = {
+            BiomeDictionary.Type.SNOWY, BiomeDictionary.Type.HOT, BiomeDictionary.Type.SANDY,
+            BiomeDictionary.Type.MESA, BiomeDictionary.Type.SPARSE, BiomeDictionary.Type.JUNGLE,
+            BiomeDictionary.Type.NETHER, BiomeDictionary.Type.END, BiomeDictionary.Type.DEAD,
+            BiomeDictionary.Type.SPOOKY, BiomeDictionary.Type.WASTELAND
+        };
+        List<String> kept = new ArrayList<String>();
+        for (BiomeGenBase biome : BiomeDictionary.getBiomesForType(BiomeDictionary.Type.MOUNTAIN)) {
+            if (biome == null) continue;
+            boolean out = false;
+            for (BiomeDictionary.Type type : excluded) {
+                if (BiomeDictionary.isBiomeOfType(biome, type)) { out = true; break; }
+            }
+            if (!out) kept.add(biome.field_76791_y);
+        }
+        Collections.sort(kept);
+        return kept;
+    }
+
+    private static String sondplaytweaks$types(BiomeGenBase biome) {
+        StringBuilder sb = new StringBuilder();
+        for (BiomeDictionary.Type type : BiomeDictionary.getTypesForBiome(biome)) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(type.name());
+        }
+        return sb.length() == 0 ? "(none registered)" : sb.toString();
+    }
+
+    /** Uma linha por vez ate encher: o chat corta linha longa, e uma lista cortada mente. */
+    private static void sondplaytweaks$print(ICommandSender sender, List<String> names) {
+        StringBuilder line = new StringBuilder();
+        for (String name : names) {
+            if (line.length() > 0 && line.length() + name.length() + 2 > 90) {
+                send(sender, "  " + line);
+                line.setLength(0);
+            }
+            if (line.length() > 0) line.append(", ");
+            line.append(name);
+        }
+        if (line.length() > 0) send(sender, "  " + line);
     }
 
     private static void send(ICommandSender sender, String msg) {
