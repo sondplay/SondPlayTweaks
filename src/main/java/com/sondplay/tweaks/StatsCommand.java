@@ -3,6 +3,8 @@ package com.sondplay.tweaks;
 import net.minecraft.command.ICommand;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockLeaves;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraftforge.common.BiomeDictionary;
 
@@ -32,7 +34,7 @@ public class StatsCommand implements ICommand {
     /** getCommandUsage */
     @Override
     public String func_71518_a(ICommandSender sender) {
-        return "/spt [reset|cherry] — counters since the last summary, or where cherry trees can generate";
+        return "/spt [reset|cherry|leaves] — counters, where cherry trees generate, or every leaf block by registry name";
     }
 
     /** getCommandAliases */
@@ -44,6 +46,10 @@ public class StatsCommand implements ICommand {
     /** processCommand */
     @Override
     public void func_71515_b(ICommandSender sender, String[] args) {
+        if (args.length > 0 && "leaves".equalsIgnoreCase(args[0])) {
+            leafBlocks(sender);
+            return;
+        }
         if (args.length > 0 && "cherry".equalsIgnoreCase(args[0])) {
             cherryBiomes(sender);
             return;
@@ -73,7 +79,7 @@ public class StatsCommand implements ICommand {
     /** addTabCompletionOptions */
     @Override
     public List func_71516_a(ICommandSender sender, String[] args) {
-        if (args.length == 1) return new ArrayList<String>(Arrays.asList("reset", "cherry"));
+        if (args.length == 1) return new ArrayList<String>(Arrays.asList("reset", "cherry", "leaves"));
         return null;
     }
 
@@ -170,6 +176,61 @@ public class StatsCommand implements ICommand {
         if (real == null || !rule.equals(real)) {
             send(sender, "recomputed from the type rule: " + rule.size() + " biome(s) — DIFFERENT from the above");
             sondplaytweaks$print(sender, rule);
+        }
+    }
+
+
+    /**
+     * Every registered leaf block, by registry name, in the shape a shaderpack wants.
+     *
+     * WHY THIS EXISTS. A shaderpack does not decide what waves in the wind from the texture; it
+     * decides from the block, through a list of registry names in shaders/block.properties. Modern
+     * packs write that list in modern Minecraft names — oak_leaves, cherry_leaves — and on 1.7.10
+     * only the two vanilla entries, leaves and leaves2, resolve to anything. Every modded leaf is
+     * absent from the list, so every modded leaf stands still while vanilla leaves move.
+     *
+     * Fixing it means pasting the modded names into that file, and guessing them from mod jars is
+     * how you end up with a list that is quietly half wrong. The registry is the only place the
+     * real names exist, and it only exists at runtime.
+     *
+     * Two passes, because not every leaf extends BlockLeaves: some mods ship leaves that only
+     * declare themselves through the treeLeaves ore dictionary entry. Anything found only that way
+     * is printed separately, since it is a weaker claim.
+     */
+    private static void leafBlocks(ICommandSender sender) {
+        List<String> byClass = new ArrayList<String>();
+        List<String> byOreDict = new ArrayList<String>();
+
+        for (Object entry : Block.field_149771_c) {
+            if (!(entry instanceof BlockLeaves)) continue;
+            String name = Block.field_149771_c.func_148750_c(entry);
+            if (name != null) byClass.add(name);
+        }
+
+        try {
+            for (net.minecraft.item.ItemStack stack :
+                    net.minecraftforge.oredict.OreDictionary.getOres("treeLeaves")) {
+                if (stack == null) continue;
+                Block block = Block.func_149634_a(stack.func_77973_b());
+                if (block == null) continue;
+                String name = Block.field_149771_c.func_148750_c(block);
+                if (name != null && !byClass.contains(name) && !byOreDict.contains(name)) {
+                    byOreDict.add(name);
+                }
+            }
+        } catch (Throwable t) {
+            send(sender, "ore dictionary pass failed: " + t);
+        }
+
+        Collections.sort(byClass);
+        Collections.sort(byOreDict);
+
+        send(sender, byClass.size() + " leaf block(s) by class, " + byOreDict.size() + " more by ore dictionary");
+        send(sender, "paste these into block.properties, on the line that already lists leaves:");
+        sondplaytweaks$print(sender, byClass);
+        if (!byOreDict.isEmpty()) {
+            send(sender, "only in the treeLeaves ore dictionary — check these before trusting them:");
+            sondplaytweaks$print(sender, byOreDict);
         }
     }
 
