@@ -162,6 +162,8 @@ public final class Bench {
     private static double lastBaseline;
     private static int jobsSinceBaseline;
     private static boolean baselineWasReused;
+    private static int leftovers;
+    private static double lastCost;
 
     // cronometro: cada tick da janela e guardado, e a janela vale pela MEDIANA, nao pela media.
     //
@@ -400,6 +402,7 @@ public final class Bench {
                     goSettle();
                 } else {
                     clearPending();
+                    lastCost = current.cost();
                     restoreAb();
                     cleanup();
                     results.add(current);
@@ -514,8 +517,12 @@ public final class Bench {
             // assunto gastaria um terco de uma varredura de setecentos cronometrando a mesma coisa:
             // vinte e cinco dos setenta e seis minutos. Remede a cada BASELINE_EVERY, o que ainda
             // pega deriva dentro de dois minutos, e cada linha do csv diz qual dos dois foi.
+            // Vazio novo tambem depois de um assunto caro, custe o que custar em tempo: e depois
+            // deles que sobra sujeira, e herdar um vazio limpo enquanto se mede um mundo sujo poe a
+            // sujeira inteira na conta do proximo -- foi o que aconteceu com o bloco do L em 22/08.
             baselineWasReused = job.abKey == null && totalJobs > 4
-                             && lastBaseline > 0.0D && jobsSinceBaseline < BASELINE_EVERY;
+                             && lastBaseline > 0.0D && jobsSinceBaseline < BASELINE_EVERY
+                             && leftovers == 0 && lastCost < 20.0D;
 
             if (!baselineWasReused) {
                 phase = Phase.BASELINE;
@@ -541,6 +548,7 @@ public final class Bench {
         totalJobs = queue.size();
         lastBaseline = 0.0D;
         jobsSinceBaseline = 0;
+        lastCost = 0.0D;
         if (totalJobs > 1) {
             say(sender, totalJobs + " assunto(s), ~" + (totalJobs * secsPerSubject() / 60 + 1)
                       + " min — da pra parar no meio, o csv guarda o que ja foi");
@@ -658,6 +666,7 @@ public final class Bench {
     }
 
     private static void sweepWorldClean() {
+        leftovers = 0;
         if (!(listener instanceof EntityPlayer)) return;
         final World world = ((EntityPlayer) listener).func_130014_f_();
         final List<Entity> doomed = new ArrayList<Entity>();
@@ -665,6 +674,11 @@ public final class Bench {
             if (o instanceof Entity && !(o instanceof EntityPlayer)) doomed.add((Entity) o);
         }
         for (Entity e : doomed) if (!e.field_70128_L) e.func_70106_y();
+        // Quem sobrevive a setDead nao e teoria: e a coluna do csv. Uma entidade que se recria, um
+        // dono que refaz o filhote, um pedaco de multipart -- qualquer uma delas fica dentro da
+        // medicao seguinte sem aparecer em lugar nenhum, e um bloco inteiro de assuntos vizinhos sai
+        // dez vezes mais caro sem que nada no arquivo diga por que.
+        for (Entity e : doomed) if (!e.field_70128_L) leftovers++;
     }
 
     /**
@@ -802,15 +816,16 @@ public final class Bench {
             w = new FileWriter(CSV, true);
             if (firstTime) {
                 w.write("subject,asked,spawned,alive,empty_ms,cost_ms,cost_per_entity,spread_ms,"
-                      + "ab_key,ab_off_ms,ab_saves_ms,baseline,note" + NL);
+                      + "ab_key,ab_off_ms,ab_saves_ms,baseline,leftovers,note" + NL);
             }
-            w.write(String.format(Locale.ROOT, "%s,%d,%d,%d,%.3f,%.3f,%.5f,%.3f,%s,%.3f,%.3f,%s,%s",
+            w.write(String.format(Locale.ROOT, "%s,%d,%d,%d,%.3f,%.3f,%.5f,%.3f,%s,%.3f,%.3f,%s,%d,%s",
                     r.label.replace(',', ' '), Integer.valueOf(r.asked), Integer.valueOf(r.took),
                     Integer.valueOf(r.alive), Double.valueOf(r.empty), Double.valueOf(r.cost()),
                     Double.valueOf(r.alive == 0 ? 0.0D : r.cost() / r.alive), Double.valueOf(r.spread()),
                     r.ab && job != null ? job.abKey : "", Double.valueOf(r.ab ? r.costOff() : 0.0D),
                     Double.valueOf(r.ab ? r.abDelta() : 0.0D),
-                    baselineWasReused ? "herdado" : "medido", r.note.replace(',', ' ')) + NL);
+                    baselineWasReused ? "herdado" : "medido", Integer.valueOf(leftovers),
+                    r.note.replace(',', ' ')) + NL);
         } catch (Throwable t) {
             say(listener, "nao consegui gravar o csv: " + t);
         } finally {

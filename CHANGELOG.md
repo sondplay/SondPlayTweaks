@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.68
+
+**What survives the clean is counted and written into every row.** An entity that setDead does not
+remove — one that rebuilds itself, a part of a multipart, a child something respawns — sits inside
+the next measurement without appearing anywhere, and a whole block of neighbouring subjects comes out
+ten times more expensive with nothing in the file to say why. It is a column now.
+
+**The empty world is re-measured after an expensive subject, whatever it costs in time.** Debris is
+left by the heavy ones, and inheriting a clean baseline while measuring a dirty world puts the whole
+of the mess on the next subject's bill. Over 20 ms, or any leftovers at all, forces a fresh one.
+
 ## 0.9.67
 
 **The Mark VII Pod waits for its owner instead of taking the world down.** Six instructions into its
