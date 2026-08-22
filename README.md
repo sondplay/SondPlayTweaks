@@ -7,7 +7,7 @@
 Crashes, memory leaks and decade-old lag in mods nobody maintains any more. Every patch is its
 own switch, so you take what you want and leave the rest.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.68` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.69` · `LGPL-3.0`
 
 </div>
 
@@ -30,11 +30,12 @@ see it.
 `ForgeData/PlayerPersisted` tag from its own keys and wrote it back over the top — deleting Morph's
 entire list, every Hats unlock and the worn hat, on every single save.
 
-**Seven crashes that had no workaround.** A shulker bullet with shulkers disabled, a Lucky Block
+**Eight crashes that had no workaround.** A shulker bullet with shulkers disabled, a Lucky Block
 drop naming an unregistered block, ExtrabiomesXL water plants above metadata 15, the Wakanda
 citizen with an unexpected villager profession, Enchanting Plus dropping the connection on any
 server reply, six Superheroes Unlimited villains casting whatever walked into them, and its Mark VII
-Pod reading a position off an owner who left the dimension.
+Pod reading a position off an owner who left the dimension, and an OreSpawn bobber that came back
+from disk without its angler.
 
 **Mobs that stopped searching every tick.** OreSpawn's entities never had the path recompute
 cooldown vanilla has always had, its boss heads walked a 64-block box looking for their own parent,
@@ -85,6 +86,12 @@ logs it, instead of taking the game down.
 - **Path recompute cooldown and failure backoff** — 12.98 ms/tick measured across three classes.
 - The King, Queen and Godzilla heads stop walking a 64-block box for their own parent every tick.
 - All three worm sizes stop scanning for a target every tick, with no cooldown and no client guard.
+- **A bobber with no angler is removed instead of crashing the tick.** Vanilla never writes the
+  angler to NBT — it does not have to, since in ordinary play the bobber is built with the player and
+  removed when the rod leaves their hand. But the mod registers the entity, so the game rebuilds it
+  out of a chunk file with everything except the angler, and the first tick reads the held item off
+  null. Quitting with a line in the water is the whole recipe. It is removed one test earlier than
+  the mod already removes a bobber nobody is holding.
 - **The beaver drops the wood it actually felled.** It built the drop with metadata 0, so spruce,
   birch and jungle all came out oak.
 - **And it fells every log, not four of them.** Its `isWood` compares against `Blocks.log` and

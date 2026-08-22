@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.69
+
+**An OreSpawn bobber with no angler is removed instead of crashing the tick.** `UltimateFishHook`
+extends vanilla's `EntityFishHook` and inherits its angler field, which vanilla never writes to NBT
+— it does not have to, since in ordinary play the bobber is built by the constructor that takes the
+player and removed when the rod leaves their hand.
+
+What that did not account for is the bobber outliving the save. The mod registers the entity, so the
+no-argument constructor exists and the game uses it to rebuild the bobber out of a chunk file:
+everything comes back except the angler, and the first tick reads the held item off null. Quitting
+with a line in the water is the whole recipe.
+
+The bobber is removed and the tick ends there, which is what the next lines of the same method
+already do for a bobber whose angler has put the rod away — reached one test earlier. Vanilla's own
+bobber has the identical hole and is deliberately not touched: no mixin here targets a vanilla class.
+
 ## 0.9.68
 
 **What survives the clean is counted and written into every row.** An entity that setDead does not

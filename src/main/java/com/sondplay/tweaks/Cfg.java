@@ -69,6 +69,14 @@ public final class Cfg {
     public static boolean orespawnWormThrottle = true;
 
     /**
+     * Removes an OreSpawn bobber whose angler is gone, instead of letting it read the held item off
+     * null. Vanilla never writes the angler to NBT, so any bobber rebuilt from a chunk file has
+     * none -- quitting with a line in the water is the whole recipe. See
+     * MixinOreSpawnFishHookAngler.
+     */
+    public static boolean orespawnFishHookAnglerGuard = true;
+
+    /**
      * Clamps the metadata ExtrabiomesXL's water plants read, so a modded neighbour with extended
      * metadata cannot index their 16-slot array out of bounds. Fixes a hard crash during worldgen.
      */
@@ -375,6 +383,9 @@ public final class Cfg {
           + "#                       heads do every single tick\n"
           + "# orespawnWormThrottle  same for the three worm sizes, which scan for a target every\n"
           + "#                       tick with no cooldown and no client-side guard\n"
+          + "# orespawnFishHookAnglerGuard  the angler is never written to NBT, so a bobber rebuilt\n"
+          + "#                       from a chunk file has none and the first tick reads the held\n"
+          + "#                       item off null. Quitting with a line in the water is enough.\n"
           + "# orespawnAltarRarity   one chunk in N for the King altar - the temple whose chest holds\n"
           + "#                       both the King and the Queen egg. OreSpawn hardcodes 2000 and\n"
           + "#                       exposes no config for it. Higher means rarer.\n"
@@ -538,6 +549,7 @@ public final class Cfg {
         wakandaCitizenSkin   = bool(p, "wakandaCitizenSkin", wakandaCitizenSkin);
         orespawnBossHeadCache= bool(p, "orespawnBossHeadCache", orespawnBossHeadCache);
         orespawnWormThrottle = bool(p, "orespawnWormThrottle", orespawnWormThrottle);
+        orespawnFishHookAnglerGuard = bool(p, "orespawnFishHookAnglerGuard", orespawnFishHookAnglerGuard);
         extrabiomesMetaGuard = bool(p, "extrabiomesMetaGuard", extrabiomesMetaGuard);
         orespawnAltarRarity  = integer(p, "orespawnAltarRarity", orespawnAltarRarity);
         orespawnOreTreeRarity= integer(p, "orespawnOreTreeRarity", orespawnOreTreeRarity);
@@ -633,6 +645,7 @@ public final class Cfg {
             w.write("wakandaCitizenSkin=" + wakandaCitizenSkin + "\n");
             w.write("orespawnBossHeadCache=" + orespawnBossHeadCache + "\n");
             w.write("orespawnWormThrottle=" + orespawnWormThrottle + "\n");
+            w.write("orespawnFishHookAnglerGuard=" + orespawnFishHookAnglerGuard + "\n");
             w.write("extrabiomesMetaGuard=" + extrabiomesMetaGuard + "\n");
             w.write("\n");
             w.write("aoaPlayerScan=" + aoaPlayerScan + "\n");
