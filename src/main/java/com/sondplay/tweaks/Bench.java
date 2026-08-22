@@ -97,6 +97,17 @@ public final class Bench {
      */
     private static final File CRASH_MARK = new File("config/sondplaytweaks-bench.current");
 
+    /**
+     * Where the sample size lives between sessions.
+     *
+     * It used to be a static field and nothing else, which is fine until the game restarts -- and a
+     * long sweep is exactly the thing that gets interrupted. On 22/08/26 a sweep of 261 was set to
+     * 900, the game crashed on an unspawnable entity, and the run after it silently went back to the
+     * factory 25 and measured a tenth of the list. Nothing was wrong with the output; there was just
+     * far less of it than anybody had asked for, and only counting the rows showed it.
+     */
+    private static final File SAMPLE_FILE = new File("config/sondplaytweaks-bench.sample");
+
     /** Segundos por assunto numa varredura, contando que so um vazio em BASELINE_EVERY e remedido. */
     private static int secsPerSubject() {
         final int perBatch = BASELINE_TICKS + BASELINE_EVERY * (SETTLE_TICKS + MEASURE_TICKS);
@@ -146,7 +157,7 @@ public final class Bench {
     private static Result current;
     private static ICommandSender listener;
     private static Boolean abOriginal;
-    private static int sampleSize = DEFAULT_SAMPLE;
+    private static int sampleSize = -1;
     private static Boolean spawningWas;
     private static double lastBaseline;
     private static int jobsSinceBaseline;
@@ -192,7 +203,7 @@ public final class Bench {
         say(s, "   filtro \"noprefix\" = vanilla + OreSpawn, os que nao tem modid no nome");
         say(s, "/spt bench ab <chave> <entity> [n]  patch ligado e desligado, alternado 3x");
         say(s, "/spt bench clear                    mata tudo que nao e jogador");
-        say(s, "/spt bench sample <n>               entidades distintas por sweep (" + DEFAULT_SAMPLE + ")");
+        say(s, "/spt bench sample <n>               entidades distintas por sweep (agora " + sampleSize() + ")");
         say(s, "/spt bench mods                     entidades por mod, e quanto demora");
         say(s, "/spt bench fresh                    arquiva o csv e recomeca a varredura do zero");
         say(s, "/spt bench list [filtro] · keys · stop");
@@ -248,7 +259,34 @@ public final class Bench {
 
     static void sample(ICommandSender sender, int n) {
         sampleSize = Math.max(1, Math.min(2000, n));
-        say(sender, "sweeps agora testam ate " + sampleSize + " entidades distintas");
+        Writer w = null;
+        try {
+            if (SAMPLE_FILE.getParentFile() != null) SAMPLE_FILE.getParentFile().mkdirs();
+            w = new FileWriter(SAMPLE_FILE, false);
+            w.write(Integer.toString(sampleSize));
+        } catch (Throwable t) {
+        } finally {
+            if (w != null) try { w.close(); } catch (Throwable t) { }
+        }
+        say(sender, "sweeps agora testam ate " + sampleSize + " entidades distintas,"
+                  + " e isso sobrevive a fechar o jogo");
+    }
+
+    private static int sampleSize() {
+        if (sampleSize > 0) return sampleSize;
+        sampleSize = DEFAULT_SAMPLE;
+        java.io.BufferedReader r = null;
+        try {
+            if (SAMPLE_FILE.isFile()) {
+                r = new java.io.BufferedReader(new java.io.FileReader(SAMPLE_FILE));
+                final String line = r.readLine();
+                if (line != null) sampleSize = Math.max(1, Math.min(2000, Integer.parseInt(line.trim())));
+            }
+        } catch (Throwable t) {
+        } finally {
+            if (r != null) try { r.close(); } catch (Throwable t) { }
+        }
+        return sampleSize;
     }
 
     static void one(ICommandSender sender, String entity, int count) {
@@ -294,11 +332,17 @@ public final class Bench {
         // em familia - foi assim que seis projeteis vizinhos cairam na mesma amostra. Semente fixa
         // para que duas rodadas do mesmo filtro comparem entre si.
         final int total = names.size();
-        if (total > sampleSize) {
+        final int cap = sampleSize();
+        if (total > cap) {
             Collections.shuffle(names, new Random(SHUFFLE_SEED));
-            while (names.size() > sampleSize) names.remove(names.size() - 1);
+            while (names.size() > cap) names.remove(names.size() - 1);
             Collections.sort(names);
-            say(sender, "amostra embaralhada de " + sampleSize + " das " + total);
+            say(sender, "=========================================================");
+            say(sender, "  ATENCAO: " + total + " casam o filtro, mas so " + cap + " serao medidas.");
+            say(sender, "  Para medir todas:  /spt bench sample " + total);
+            say(sender, "=========================================================");
+        } else {
+            say(sender, "medindo as " + total + " que casam, sem corte");
         }
         if (beforeFilter != total) say(sender, (beforeFilter - total) + " que nao medem nada fora da fila (projetil, bloco caindo, quadro)");
 

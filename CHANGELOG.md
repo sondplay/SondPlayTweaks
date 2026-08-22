@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.66
+
+**The sample size survives closing the game.** It was a static field and nothing else, which is fine
+until the game restarts — and a long sweep is exactly the thing that gets interrupted. A sweep of 261
+was set to 900, the game crashed on an unspawnable entity, and the run after it went quietly back to
+the factory 25 and measured a tenth of the list. Nothing was wrong with the output; there was just
+far less of it than anybody had asked for, and only counting the rows showed it.
+
+It is written to `config/sondplaytweaks-bench.sample` now, and a sweep that is about to be truncated
+says so in four lines with the exact command to lift it, instead of one line among the others.
+
 ## 0.9.65
 
 **A subject that crashes the game is written off and stepped over on the next run.** Some entity
