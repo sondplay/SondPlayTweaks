@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.9.50
+
+**The Superheroes listeners leave the dispatch array, not just their bodies.** The per-listener
+guard already stopped those ~250 handlers doing anything for an entity they cannot affect, and the
+counters said what that still cost: over 35 million cancelled dispatches in a normal minute. Only
+listeners the guard already cancels are removed, so nothing that was running stops running; players
+keep the whole array, since their case depends on held and worn items.
+
+The cache behind it is two volatile fields and a generation counter rather than a map from array to
+array that is never cleared — that shape is the leak that had to be removed from an earlier tweak
+mod. The guard's own maps became `ConcurrentHashMap` in the same pass: `LivingUpdateEvent` is posted
+from the server thread and the client thread, and they were plain `HashMap`s.
+
+**The OreSpawn beaver fells every log.** Its `isWood` compares against `Blocks.log` and stops, which
+is four subtypes of one block — acacia and dark oak are invisible to it in vanilla, and no modded
+tree exists as far as it is concerned. It reads `logWood` from the ore dictionary now, and only ever
+adds to what the mod already accepted.
+
+**`/spt nei`** names the mod making NEI's repair cache expensive. Its `ItemStackKey` hashes on the
+`Item` alone while its `equals` compares item, damage and NBT, so every subtype of one `Item` lands
+in one `HashMap` bucket — and the bucket cannot be treeified, because `ItemStackKey` is not
+`Comparable`. N stacks of one `Item` cost N(N-1)/2 NBT comparisons before a single repair recipe is
+considered. That is why the same NEI is fine in one pack and unplayable in another.
+
 ## 0.9.48
 
 **The NEI anvil repair cache moves out of a patched jar and into a mixin.** It walks NEI's item

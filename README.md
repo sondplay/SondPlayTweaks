@@ -7,7 +7,7 @@
 Every patch is traced through the mod's own bytecode before a line is written, targets that
 mod's classes by name, and can be switched off on its own.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.48` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.50` · `LGPL-3.0`
 
 </div>
 
@@ -85,6 +85,9 @@ logs it, instead of taking the game down.
 - All three worm sizes stop scanning for a target every tick, with no cooldown and no client guard.
 - **The beaver drops the wood it actually felled.** It built the drop with metadata 0, so spruce,
   birch and jungle all came out oak.
+- **And it fells every log, not four of them.** Its `isWood` compares against `Blocks.log` and
+  stops, so acacia and dark oak are invisible to it in vanilla and no modded tree exists as far as
+  it is concerned. It reads `logWood` from the ore dictionary now.
 
 ### Advent of Ascension
 
@@ -137,7 +140,9 @@ logs it, instead of taking the game down.
   silently while savanna worked. Its citizen also stops throwing on a villager profession outside
   its skin array.
 - Familiars keep their owner across a respawn — the player entity they held gets replaced.
-- Superheroes Unlimited event handlers skip entities they cannot affect.
+- Superheroes Unlimited event handlers skip entities they cannot affect — and for mobs they are
+  taken out of the dispatch array entirely, so the loop does not walk them either. The counters
+  measured over 35 million cancelled dispatches in a normal minute before this.
 - BetterQuesting opens on the first chapter.
 
 ---
@@ -166,6 +171,11 @@ Off by default. Each exists because a bug could not be attributed from the log.
   exposed a `Long.MIN_VALUE` overflow silently cancelling 123,352 handlers against zero scans.
 - **`/spt cherry`** — reads Et Futurum's live cherry generator: whether it exists at all, the
   rarity actually in use, its real biome list, and whether the biome underfoot is in it.
+- **`/spt nei`** — names the mod making NEI's anvil repair cache expensive. Its `ItemStackKey`
+  hashes on the `Item` alone but compares item, damage *and* NBT, so every subtype of one `Item`
+  lands in a single bucket and N stacks cost N(N-1)/2 NBT comparisons. The cost is not the item
+  count, it is how lopsidedly items are spread across `Item`s — which is why the same NEI is fine
+  in one pack and unplayable in another.
 - **`/spt leaves`** — every registered leaf block by registry name, for a shaderpack's
   `block.properties`. Modern packs list leaves in modern Minecraft names, so on 1.7.10 only vanilla
   leaves wave in the wind and every modded leaf stands still.
