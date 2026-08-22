@@ -47,19 +47,7 @@ public class StatsCommand implements ICommand {
     @Override
     public void func_71515_b(ICommandSender sender, String[] args) {
         if (args.length > 0 && "bench".equalsIgnoreCase(args[0])) {
-            final String sub = args.length > 1 ? args[1] : "";
-            final int n = args.length > 3 ? parseCount(args[3]) : (args.length > 2 ? parseCount(args[2]) : 150);
-            if (args.length < 2)                      Bench.help(sender);
-            else if ("list".equalsIgnoreCase(sub))    Bench.list(sender, args.length > 2 ? args[2] : null);
-            else if ("keys".equalsIgnoreCase(sub))    Bench.keys(sender);
-            else if ("mods".equalsIgnoreCase(sub))    Bench.mods(sender);
-            else if ("sample".equalsIgnoreCase(sub))  Bench.sample(sender, args.length > 2 ? parseCount(args[2]) : 25);
-            else if ("stop".equalsIgnoreCase(sub))    Bench.stop(sender);
-            else if ("clear".equalsIgnoreCase(sub))   Bench.clear(sender);
-            else if ("sweep".equalsIgnoreCase(sub))   { if (args.length > 2) Bench.sweep(sender, args[2], n); else Bench.help(sender); }
-            else if ("block".equalsIgnoreCase(sub))   { if (args.length > 2) Bench.block(sender, args[2], n); else Bench.help(sender); }
-            else if ("ab".equalsIgnoreCase(sub))      { if (args.length > 3) Bench.ab(sender, args[2], args[3], args.length > 4 ? parseCount(args[4]) : 150); else Bench.help(sender); }
-            else                                      Bench.one(sender, sub, args.length > 2 ? parseCount(args[2]) : 150);
+            benchCommand(sender, args);
             return;
         }
         if (args.length > 0 && "nei".equalsIgnoreCase(args[0])) {
@@ -88,6 +76,52 @@ public class StatsCommand implements ICommand {
         for (String line : summary.split("\n")) {
             send(sender, line);
         }
+    }
+
+
+    /**
+     * Splits "/spt bench ..." into a subcommand, a name and a count.
+     *
+     * The name may contain spaces, which is not a hypothetical: Twilight Forest registers an entity
+     * as "TwilightForest.Tower Boss", and quoting it does not help because the command arrives here
+     * already split on whitespace. So the trailing argument is taken as the count only when it
+     * parses as a number, and everything between the subcommand and it is joined back into one name.
+     */
+    private static void benchCommand(ICommandSender sender, String[] args) {
+        if (args.length < 2) { Bench.help(sender); return; }
+
+        int last = args.length - 1;
+        int count = 150;
+        if (last > 1 && isNumber(args[last])) { count = parseCount(args[last]); last--; }
+
+        final String sub = args[1];
+        if ("list".equalsIgnoreCase(sub))        { Bench.list(sender, last >= 2 ? join(args, 2, last) : null); return; }
+        if ("keys".equalsIgnoreCase(sub))        { Bench.keys(sender); return; }
+        if ("mods".equalsIgnoreCase(sub))        { Bench.mods(sender); return; }
+        if ("stop".equalsIgnoreCase(sub))        { Bench.stop(sender); return; }
+        if ("clear".equalsIgnoreCase(sub))       { Bench.clear(sender); return; }
+        if ("sample".equalsIgnoreCase(sub))      { Bench.sample(sender, last >= 2 ? parseCount(args[2]) : 25); return; }
+        if ("sweep".equalsIgnoreCase(sub))       { if (last >= 2) Bench.sweep(sender, join(args, 2, last), count); else Bench.help(sender); return; }
+        if ("block".equalsIgnoreCase(sub))       { if (last >= 2) Bench.block(sender, join(args, 2, last), count); else Bench.help(sender); return; }
+        if ("ab".equalsIgnoreCase(sub))          { if (last >= 3) Bench.ab(sender, args[2], join(args, 3, last), count); else Bench.help(sender); return; }
+
+        Bench.one(sender, join(args, 1, last), count);
+    }
+
+    private static boolean isNumber(String raw) {
+        if (raw == null || raw.isEmpty()) return false;
+        for (int i = 0; i < raw.length(); i++) if (!Character.isDigit(raw.charAt(i))) return false;
+        return true;
+    }
+
+    /** Junta args[from..to] com espaco, que e como o nome saiu do registro. */
+    private static String join(String[] args, int from, int to) {
+        final StringBuilder sb = new StringBuilder();
+        for (int i = from; i <= to && i < args.length; i++) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(args[i]);
+        }
+        return sb.toString();
     }
 
     private static int parseCount(String raw) {
