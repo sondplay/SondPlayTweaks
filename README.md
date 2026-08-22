@@ -7,7 +7,7 @@
 Crashes, memory leaks and decade-old lag in mods nobody maintains any more. Every patch is its
 own switch, so you take what you want and leave the rest.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.56` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.57` · `LGPL-3.0`
 
 </div>
 
@@ -185,6 +185,12 @@ Off by default. Each exists because a bug could not be attributed from the log.
 - **`/spt leaves`** — every registered leaf block by registry name, for a shaderpack's
   `block.properties`. Modern packs list leaves in modern Minecraft names, so on 1.7.10 only vanilla
   leaves wave in the wind and every modded leaf stands still.
+- **`/spt bench`** — puts a known number of one thing into an empty world and reports what it costs
+  the server tick, read from the same `tickTimeArray` that `/spark tps` uses. Four modes: one entity,
+  one block placed in a grid, a `sweep` that walks a whole batch and ranks them, and an `ab` that
+  measures the same subject with one of this mod's own switches on and then off — which is the only
+  way to prove a patch does what its comment claims. Creative only, and everything it spawns or
+  places is undone at the end.
 - **Experience probe** — XP at death, at the clone, and after the respawn.
 - **Persisted-data probe** — `ForgeData/PlayerPersisted` at login and logout. This is what told a
   bad save apart from a bad load.

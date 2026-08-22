@@ -34,7 +34,7 @@ public class StatsCommand implements ICommand {
     /** getCommandUsage */
     @Override
     public String func_71518_a(ICommandSender sender) {
-        return "/spt [reset|cherry|leaves|nei|plants] — counters, cherry biomes, leaf blocks, or what makes NEI's repair cache expensive";
+        return "/spt [reset|cherry|leaves|nei|plants|bench] — counters, cherry biomes, leaf blocks, or what makes NEI's repair cache expensive";
     }
 
     /** getCommandAliases */
@@ -46,6 +46,19 @@ public class StatsCommand implements ICommand {
     /** processCommand */
     @Override
     public void func_71515_b(ICommandSender sender, String[] args) {
+        if (args.length > 0 && "bench".equalsIgnoreCase(args[0])) {
+            final String sub = args.length > 1 ? args[1] : "";
+            final int n = args.length > 3 ? parseCount(args[3]) : (args.length > 2 ? parseCount(args[2]) : 150);
+            if (args.length < 2)                      Bench.help(sender);
+            else if ("list".equalsIgnoreCase(sub))    Bench.list(sender, args.length > 2 ? args[2] : null);
+            else if ("keys".equalsIgnoreCase(sub))    Bench.keys(sender);
+            else if ("stop".equalsIgnoreCase(sub))    Bench.stop(sender);
+            else if ("sweep".equalsIgnoreCase(sub))   { if (args.length > 2) Bench.sweep(sender, args[2], n); else Bench.help(sender); }
+            else if ("block".equalsIgnoreCase(sub))   { if (args.length > 2) Bench.block(sender, args[2], n); else Bench.help(sender); }
+            else if ("ab".equalsIgnoreCase(sub))      { if (args.length > 3) Bench.ab(sender, args[2], args[3], args.length > 4 ? parseCount(args[4]) : 150); else Bench.help(sender); }
+            else                                      Bench.one(sender, sub, args.length > 2 ? parseCount(args[2]) : 150);
+            return;
+        }
         if (args.length > 0 && "nei".equalsIgnoreCase(args[0])) {
             neiRepairCost(sender);
             return;
@@ -74,6 +87,10 @@ public class StatsCommand implements ICommand {
         }
     }
 
+    private static int parseCount(String raw) {
+        try { return Integer.parseInt(raw); } catch (NumberFormatException e) { return 150; }
+    }
+
     /** canCommandSenderUseCommand */
     @Override
     public boolean func_71519_b(ICommandSender sender) {
@@ -83,7 +100,7 @@ public class StatsCommand implements ICommand {
     /** addTabCompletionOptions */
     @Override
     public List func_71516_a(ICommandSender sender, String[] args) {
-        if (args.length == 1) return new ArrayList<String>(Arrays.asList("reset", "cherry", "leaves", "nei", "plants"));
+        if (args.length == 1) return new ArrayList<String>(Arrays.asList("reset", "cherry", "leaves", "nei", "plants", "bench"));
         return null;
     }
 

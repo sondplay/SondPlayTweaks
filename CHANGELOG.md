@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.57
+
+**`/spt bench`.** A spark profile of a live world tells you what was expensive where you happened to
+be standing — the profile this pack was tuned from was taken at sea, named four OreSpawn water mobs,
+and said nothing about Twilight Forest, Erebus or Superheroes Unlimited because none of them were in
+the water. Reading that as "only OreSpawn is expensive" is reading the location, not the mods.
+
+This puts N copies of one thing into an empty world and reports what it costs, from the server's own
+`tickTimeArray` so the number can be checked against `/spark tps`. Four modes: a single entity, a
+block placed in a grid, `sweep` over a whole batch with a ranked table at the end, and `ab`, which
+flips one of this mod's config switches between two measurements — proving a patch pays for itself
+rather than assuming it.
+
+Population is reported rather than assumed: mods refuse spawns, mobs suffocate and hostiles kill
+each other, so every run prints asked / spawned / still alive, and a run that lost a fifth of them is
+marked unreliable. Creative only, and everything spawned or placed is undone, including on abort.
+
 ## 0.9.56
 
 `Material.gourd` and `Material.cactus` are out of the foliage bucket in `/spt plants`. They are

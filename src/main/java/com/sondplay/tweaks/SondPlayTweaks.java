@@ -42,7 +42,7 @@ public class SondPlayTweaks {
 
     public static final String MODID   = "sondplaytweaks";
     public static final String NAME    = "SondPlayTweaks";
-    public static final String VERSION = "0.9.56";
+    public static final String VERSION = "0.9.57";
 
     private int tickCounter = 0;
 
@@ -92,6 +92,7 @@ public class SondPlayTweaks {
         // Watched separately from the summary: a dimension fill has to be reported when it finishes,
         // not on the next minute boundary.
         DimensionProbe.tick();
+        Bench.tick();
 
         int interval = Cfg.statsIntervalSeconds;
         if (interval <= 0) return;
