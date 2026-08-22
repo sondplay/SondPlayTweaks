@@ -7,7 +7,7 @@
 Crashes, memory leaks and decade-old lag in mods nobody maintains any more. Every patch is its
 own switch, so you take what you want and leave the rest.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.66` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.67` · `LGPL-3.0`
 
 </div>
 
@@ -30,10 +30,11 @@ see it.
 `ForgeData/PlayerPersisted` tag from its own keys and wrote it back over the top — deleting Morph's
 entire list, every Hats unlock and the worn hat, on every single save.
 
-**Six crashes that had no workaround.** A shulker bullet with shulkers disabled, a Lucky Block
+**Seven crashes that had no workaround.** A shulker bullet with shulkers disabled, a Lucky Block
 drop naming an unregistered block, ExtrabiomesXL water plants above metadata 15, the Wakanda
 citizen with an unexpected villager profession, Enchanting Plus dropping the connection on any
-server reply, and six Superheroes Unlimited villains casting whatever walked into them.
+server reply, six Superheroes Unlimited villains casting whatever walked into them, and its Mark VII
+Pod reading a position off an owner who left the dimension.
 
 **Mobs that stopped searching every tick.** OreSpawn's entities never had the path recompute
 cooldown vanilla has always had, its boss heads walked a 64-block box looking for their own parent,
@@ -148,6 +149,11 @@ logs it, instead of taking the game down.
   only fires mid-swing, which is why it can sit unnoticed for years — a boat took the server down.
   The switch the branch reads is answered instead of the branch being removed, so the push, the
   animation and every branch against a real target are untouched.
+- **The Mark VII Pod waits for its owner instead of crashing.** Six instructions into its update it
+  reads `getOwner().posY` with no test, and `getOwner` is null the moment that player is not in this
+  world — logged out, through a portal, or dead. It is the only one of the Iron Man entities with the
+  hole; the thirty-odd Mark armours all reach for the owner behind an `ifnull`. With no owner there
+  is nothing to follow, so the pod hangs where it is and picks up when the owner is back.
 - The Superheroes Unlimited Wakanda map works in every jungle. The mod compared the biome by
   identity against one vanilla jungle, so JungleHills, JungleEdge and every modded jungle failed
   silently while savanna worked. Its citizen also stops throwing on a villager profession outside

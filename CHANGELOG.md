@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.67
+
+**The Mark VII Pod waits for its owner instead of taking the world down.** Six instructions into its
+`onLivingUpdate` it does `this.posY = this.getOwner().posY` with no test, and `getOwner` on a tamed
+entity is `worldObj.getPlayerEntityByName(getOwnerName())` — null the moment that player is not in
+this world. Logged out, through a nether portal, or dead and not yet respawned is enough. The same
+method does test further down, where it casts the owner to a player, so the omission is at the top
+rather than everywhere; the thirty-odd Mark armours all reach for the owner behind an `ifnull`.
+
+It surfaced in a bench sweep, where the pod was spawned with no owner at all, but nothing about it
+needs a bench.
+
+The two bad reads cannot be redirected around: a redirect on `getOwner` applies to every call in the
+method, one of the others is cast to `EntityPlayer`, so anything non-null breaks that cast and null
+is the crash we started with. Cancelling the update is what is left, and it stands on its own — with
+no owner there is nothing for the pod to follow, and the method it skips is entirely about following.
+
 ## 0.9.66
 
 **The sample size survives closing the game.** It was a static field and nothing else, which is fine

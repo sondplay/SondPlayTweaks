@@ -197,6 +197,13 @@ public final class Cfg {
     public static boolean superheroesCollideCastGuard = true;
 
     /**
+     * Holds a Mark VII Pod still while its owner is not in this world, instead of letting it read
+     * posY off a null owner and take the tick down. Logging out, walking through a nether portal or
+     * dying is enough. See MixinShsMark7PodOwner.
+     */
+    public static boolean superheroesOwnerlessGuard = true;
+
+    /**
      * Lets an Et Futurum lantern stand on an Extra Utilities wall. Those walls are ForgeMultipart
      * microblocks, not blocks, so none of the lantern tests recognise them. See
      * MixinLanternOnMultipartWall.
@@ -478,6 +485,9 @@ public final class Cfg {
           + "#                       and Frozo cast whatever collided with them without asking what\n"
           + "#                       it is. Only while mid-swing, which is why it can sit there for\n"
           + "#                       years: a boat took the server down on 22/08/26.\n"
+          + "# superheroesOwnerlessGuard    a Mark VII Pod reads posY straight off its owner, and the\n"
+          + "#                       owner is null the moment that player leaves the dimension, logs\n"
+          + "#                       out or dies. Holds the pod still until the owner is back.\n"
           + "# wakandaBiomeFix       lets the Superheroes Unlimited Wakanda map work in every jungle.\n"
           + "#                       The mod compares the biome by identity against one vanilla\n"
           + "#                       jungle, so JungleHills, JungleEdge and every modded jungle\n"
@@ -546,6 +556,7 @@ public final class Cfg {
         eplusClientPacketFix = bool(p, "eplusClientPacketFix", eplusClientPacketFix);
         etfuturumShulkerBulletGuard = bool(p, "etfuturumShulkerBulletGuard", etfuturumShulkerBulletGuard);
         superheroesCollideCastGuard = bool(p, "superheroesCollideCastGuard", superheroesCollideCastGuard);
+        superheroesOwnerlessGuard = bool(p, "superheroesOwnerlessGuard", superheroesOwnerlessGuard);
         lanternOnModdedWalls = bool(p, "lanternOnModdedWalls", lanternOnModdedWalls);
         beaverRealWoodType   = bool(p, "beaverRealWoodType", beaverRealWoodType);
         flowerPotAzalea      = bool(p, "flowerPotAzalea", flowerPotAzalea);
@@ -640,6 +651,7 @@ public final class Cfg {
             w.write("eplusClientPacketFix=" + eplusClientPacketFix + "\n");
             w.write("etfuturumShulkerBulletGuard=" + etfuturumShulkerBulletGuard + "\n");
             w.write("superheroesCollideCastGuard=" + superheroesCollideCastGuard + "\n");
+            w.write("superheroesOwnerlessGuard=" + superheroesOwnerlessGuard + "\n");
             w.write("lanternOnModdedWalls=" + lanternOnModdedWalls + "\n");
             w.write("beaverRealWoodType=" + beaverRealWoodType + "\n");
             w.write("flowerPotAzalea=" + flowerPotAzalea + "\n");
