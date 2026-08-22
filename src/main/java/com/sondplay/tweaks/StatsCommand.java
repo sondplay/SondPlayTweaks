@@ -292,6 +292,12 @@ public class StatsCommand implements ICommand {
      * Order matters in one place: BlockDoublePlant extends BlockBush, so it is tested first or
      * every tall flower would be filed as low foliage and bend from the wrong end.
      *
+     * Material.gourd and Material.cactus were in the foliage test and were taken out. They are
+     * solid blocks: including them swept up sixteen Chisel jack-o-lanterns and every pumpkin
+     * variant, and a swaying pumpkin reads as a bug rather than as weather. A few blocks still
+     * declare Material.plants while being structural - OreSpawn's dungeon and boss spawners do -
+     * so the output is a list to read, not a list to paste blind.
+     *
      * An unknown name costs nothing — Iris looks each one up in the block registry and silently
      * drops what it cannot resolve — so a name here that a given pack does not have is harmless.
      */
@@ -316,9 +322,9 @@ public class StatsCommand implements ICommand {
                     || block instanceof net.minecraft.block.BlockVine) { vines.add(name); continue; }
             if (material == net.minecraft.block.material.Material.field_151584_j
                     || block instanceof BlockLeaves) { leaves.add(name); continue; }
+            // Material.plants only. gourd and cactus were tried and are wrong: they are solid
+            // blocks, and a pumpkin or a jack-o-lantern swaying in the wind reads as a bug.
             if (material == net.minecraft.block.material.Material.field_151585_k
-                    || material == net.minecraft.block.material.Material.field_151572_C
-                    || material == net.minecraft.block.material.Material.field_151570_A
                     || block instanceof net.minecraft.block.BlockBush) { foliage.add(name); continue; }
 
             final String lower = name.toLowerCase(java.util.Locale.ROOT);

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.56
+
+`Material.gourd` and `Material.cactus` are out of the foliage bucket in `/spt plants`. They are
+solid blocks: including them swept up sixteen Chisel jack-o-lanterns and every pumpkin variant, and
+a swaying pumpkin reads as a bug rather than as weather. A few blocks still declare `Material.plants`
+while being structural — OreSpawn's dungeon and boss spawners do — so the output stays a list to
+read rather than a list to paste blind.
+
+The injection-point audit went from **1m47s to 9s**. The cost was never the class index; it was
+calling `javap` once per target class, and every call starts a JVM. Everything is extracted first
+and disassembled in one call, and the index is cached beside it keyed on the name, size and mtime of
+every jar. A check that costs two minutes of build time is a check somebody eventually comments out.
+
+Also verified that it fails when it should: pointing a mixin at a method that does not exist, and at
+a constant that is not in the target, are both reported.
+
 ## 0.9.55
 
 `/spt plants` replaces `/spt leaves` and covers everything a shaderpack needs, in the four buckets
