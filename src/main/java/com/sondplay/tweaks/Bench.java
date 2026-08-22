@@ -311,6 +311,10 @@ public final class Bench {
 
     static void sweep(ICommandSender sender, String filter, int count) {
         if (!ready(sender, count)) return;
+        // Antes de montar a fila, e nao junto com o resto do arranque: e a leitura do csv logo
+        // abaixo que decide quem fica de fora, e enterrar o assunto da rodada passada depois dela
+        // deixava ele entrar na fila mais uma vez e derrubar o jogo de novo no mesmo dia.
+        buryLastCrash(sender);
 
         final List<String> names = new ArrayList<String>();
         for (String piece : filter.split(",")) {
@@ -542,7 +546,7 @@ public final class Bench {
     private static void begin(ICommandSender sender) {
         listener = sender;
         results.clear();
-        buryLastCrash(sender);
+        buryLastCrash(sender);   // para os modos que nao passam pelo sweep
         holdMobSpawning(sender);
         doneJobs = 0;
         totalJobs = queue.size();

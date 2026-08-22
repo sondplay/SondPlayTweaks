@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.70
+
+**A subject that crashed the last run is written off before the queue is built, not after.** The csv
+is what decides who stays out, and the write-off was happening at start-up — after the filtering had
+already read the file. So the offender went into the queue one more time and took the game down again
+the same day. It only escaped notice this once because the crash it would have caused had just been
+patched.
+
 ## 0.9.69
 
 **An OreSpawn bobber with no angler is removed instead of crashing the tick.** `UltimateFishHook`
