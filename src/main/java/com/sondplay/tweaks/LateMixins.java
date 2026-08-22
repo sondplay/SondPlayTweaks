@@ -72,6 +72,7 @@ public class LateMixins implements ILateMixinLoader {
             mixins.add("MixinOreSpawnAltarRarity");
             mixins.add("MixinOreSpawnTreeProbe");
             mixins.add("MixinBeaverWoodType");
+            mixins.add("MixinBeaverEatsAllWood");
         }
 
         if (has(loadedMods, "betterquesting")) {
