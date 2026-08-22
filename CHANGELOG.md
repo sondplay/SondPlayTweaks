@@ -39,6 +39,16 @@ smaller than its own spread is now printed as inconclusive rather than as a resu
 takes one window per subject, because triage is separating 2 ms from 91 ms and a second window would
 double an already long run to buy precision nobody will use.
 
+**The empty world is measured once every twenty subjects instead of once per subject.** The world is
+cleared before each one, so it is the same empty world every time; timing it seven hundred times cost
+twenty-five of the seventy-six minutes. Every csv row records whether its baseline was measured or
+inherited.
+
+**`sweep noprefix`** takes every entity registered without a modid in front of its name — vanilla plus
+OreSpawn plus anything else that skipped the prefix. Vanilla in the same run is the only scale these
+numbers have: a modded mob at 5 ms means nothing until a zombie measured the same way sits beside it,
+and a substring filter cannot express "has no dot".
+
 A subject where nothing spawned is recorded and skipped instead of being measured for six seconds.
 
 ## 0.9.58

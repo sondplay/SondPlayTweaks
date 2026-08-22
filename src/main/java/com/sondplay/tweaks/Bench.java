@@ -76,8 +76,16 @@ public final class Bench {
     private static final int DEFAULT_SAMPLE = 25;
     private static final int REPS_ONE       = 3;
     private static final int REPS_AB        = 3;    // tres de cada lado, alternados
+    private static final int BASELINE_EVERY = 20;   // a cada quantos assuntos o vazio e remedido
     private static final long SHUFFLE_SEED  = 20260822L;
     private static final File CSV = new File("config/sondplaytweaks-bench.csv");
+    private static final String NL = System.getProperty("line.separator");
+
+    /** Segundos por assunto numa varredura, contando que so um vazio em BASELINE_EVERY e remedido. */
+    private static int secsPerSubject() {
+        final int perBatch = BASELINE_TICKS + BASELINE_EVERY * (SETTLE_TICKS + MEASURE_TICKS);
+        return Math.max(1, perBatch / BASELINE_EVERY / 20);
+    }
 
     private enum Kind { ENTITY, BLOCK }
     private enum Phase { IDLE, BASELINE, SETTLE, MEASURE }
@@ -123,6 +131,9 @@ public final class Bench {
     private static ICommandSender listener;
     private static Boolean abOriginal;
     private static int sampleSize = DEFAULT_SAMPLE;
+    private static double lastBaseline;
+    private static int jobsSinceBaseline;
+    private static boolean baselineWasReused;
 
     // cronometro
     private static long tickStartNanos, windowNanos;
@@ -150,6 +161,7 @@ public final class Bench {
         say(s, "/spt bench <entity> [n]             um mob, tres medidas, mediana e dispersao");
         say(s, "/spt bench block <bloco> [n]        um bloco, em grade");
         say(s, "/spt bench sweep <filtro> [n]       lote, uma medida cada, ranqueado");
+        say(s, "   filtro \"noprefix\" = vanilla + OreSpawn, os que nao tem modid no nome");
         say(s, "/spt bench ab <chave> <entity> [n]  patch ligado e desligado, alternado 3x");
         say(s, "/spt bench clear                    mata tudo que nao e jogador");
         say(s, "/spt bench sample <n>               entidades distintas por sweep (" + DEFAULT_SAMPLE + ")");
@@ -188,7 +200,7 @@ public final class Bench {
                 return b.getValue().compareTo(a.getValue());
             }
         });
-        final int secs = Math.max(1, (BASELINE_TICKS + SETTLE_TICKS + MEASURE_TICKS) / 20);
+        final int secs = secsPerSubject();
         say(sender, rows.size() + " prefixo(s). Um sweep custa " + secs + "s por entidade:");
         for (java.util.Map.Entry<String, Integer> e : rows) {
             final int n = e.getValue().intValue();
@@ -293,16 +305,10 @@ public final class Bench {
         switch (phase) {
             case BASELINE:
                 current.empty = windowMs();
+                lastBaseline = current.empty;
+                jobsSinceBaseline = 0;
                 put();
-                if (job.kind == Kind.ENTITY && current.took == 0) {
-                    current.note = "nenhum nasceu — o mod recusou o spawn";
-                    results.add(current);
-                    writeCsv(current);
-                    say(listener, "  " + job.name + ": nenhum nasceu, pulando");
-                    cleanup();
-                    nextJob();
-                    break;
-                }
+                if (job.kind == Kind.ENTITY && current.took == 0) { skipEmpty(); break; }
                 goSettle();
                 break;
 
@@ -333,6 +339,15 @@ public final class Bench {
         }
     }
 
+    private static void skipEmpty() {
+        current.note = "nenhum nasceu - o mod recusou o spawn";
+        results.add(current);
+        writeCsv(current);
+        say(listener, "  " + job.name + ": nenhum nasceu, pulando");
+        cleanup();
+        nextJob();
+    }
+
     private static void goSettle() {
         resetWindow();
         phase = Phase.SETTLE;
@@ -357,10 +372,24 @@ public final class Bench {
         if (job.abKey != null) { abStateOn = true; flipAb(true); }
         sweepWorldClean();
         resetWindow();
+        // O vazio e sempre o mesmo vazio, porque o mundo acaba de ser limpo. Remedi-lo por assunto
+        // gastaria um terco de uma varredura de setecentos cronometrando a mesma coisa: vinte e cinco
+        // dos setenta e seis minutos. Remede a cada BASELINE_EVERY, o que ainda pega qualquer deriva
+        // dentro de dois minutos, e o csv registra em cada linha se aquele vazio foi medido ou herdado.
+        baselineWasReused = job.abKey == null && totalJobs > 4
+                         && lastBaseline > 0.0D && jobsSinceBaseline < BASELINE_EVERY;
+        if (baselineWasReused) {
+            jobsSinceBaseline++;
+            current.empty = lastBaseline;
+            put();
+            if (job.kind == Kind.ENTITY && current.took == 0) { skipEmpty(); return; }
+            goSettle();
+            return;
+        }
         phase = Phase.BASELINE;
         ticksLeft = BASELINE_TICKS;
         if (totalJobs > 4 && doneJobs % 10 == 1) {
-            final int secsLeft = (totalJobs - doneJobs) * (BASELINE_TICKS + SETTLE_TICKS + MEASURE_TICKS) / 20;
+            final int secsLeft = (totalJobs - doneJobs) * secsPerSubject();
             say(listener, doneJobs + "/" + totalJobs + " — faltam ~" + (secsLeft / 60) + " min");
         }
     }
@@ -370,9 +399,11 @@ public final class Bench {
         results.clear();
         doneJobs = 0;
         totalJobs = queue.size();
+        lastBaseline = 0.0D;
+        jobsSinceBaseline = 0;
         if (totalJobs > 1) {
-            say(sender, totalJobs + " subject(s), ~"
-                      + (totalJobs * (BASELINE_TICKS + SETTLE_TICKS + MEASURE_TICKS) / 20 / 60 + 1) + " min");
+            say(sender, totalJobs + " assunto(s), ~" + (totalJobs * secsPerSubject() / 60 + 1)
+                      + " min — da pra parar no meio, o csv guarda o que ja foi");
         }
         nextJob();
     }
@@ -580,16 +611,20 @@ public final class Bench {
     private static void writeCsv(Result r) {
         Writer w = null;
         try {
-            final boolean fresh = !CSV.exists();
+            final boolean firstTime = !CSV.exists();
             if (CSV.getParentFile() != null) CSV.getParentFile().mkdirs();
             w = new FileWriter(CSV, true);
-            if (fresh) w.write("subject,asked,spawned,alive,empty_ms,cost_ms,cost_per_entity,spread_ms,ab_key,ab_off_ms,ab_saves_ms\n");
-            w.write(String.format(Locale.ROOT, "%s,%d,%d,%d,%.3f,%.3f,%.5f,%.3f,%s,%.3f,%.3f%n",
+            if (firstTime) {
+                w.write("subject,asked,spawned,alive,empty_ms,cost_ms,cost_per_entity,spread_ms,"
+                      + "ab_key,ab_off_ms,ab_saves_ms,baseline,note" + NL);
+            }
+            w.write(String.format(Locale.ROOT, "%s,%d,%d,%d,%.3f,%.3f,%.5f,%.3f,%s,%.3f,%.3f,%s,%s",
                     r.label.replace(',', ' '), Integer.valueOf(r.asked), Integer.valueOf(r.took),
                     Integer.valueOf(r.alive), Double.valueOf(r.empty), Double.valueOf(r.cost()),
                     Double.valueOf(r.alive == 0 ? 0.0D : r.cost() / r.alive), Double.valueOf(r.spread()),
-                    r.ab ? job.abKey : "", Double.valueOf(r.ab ? r.costOff() : 0.0D),
-                    Double.valueOf(r.ab ? r.abDelta() : 0.0D)));
+                    r.ab && job != null ? job.abKey : "", Double.valueOf(r.ab ? r.costOff() : 0.0D),
+                    Double.valueOf(r.ab ? r.abDelta() : 0.0D),
+                    baselineWasReused ? "herdado" : "medido", r.note.replace(',', ' ')) + NL);
         } catch (Throwable t) {
             say(listener, "nao consegui gravar o csv: " + t);
         } finally {
@@ -634,12 +669,25 @@ public final class Bench {
         return true;
     }
 
+    /**
+     * Registered names matching a filter, where "noprefix" means every name without a modid in front.
+     *
+     * That set is not a curiosity. It is vanilla plus OreSpawn plus anything else that registered
+     * without a prefix, all in one run — and vanilla in the same run is the only scale any of these
+     * numbers have. A modded mob at 5 ms means nothing until a zombie measured the same way sits
+     * beside it. There is no other way to ask for that group: a substring filter cannot express
+     * "has no dot".
+     */
     private static List<String> matching(String filter) {
         final List<String> names = new ArrayList<String>();
+        final boolean noPrefix = filter != null && "noprefix".equalsIgnoreCase(filter.trim());
         for (Object key : EntityList.field_75625_b.keySet()) {
             if (!(key instanceof String)) continue;
             final String name = (String) key;
-            if (filter == null || name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT))) names.add(name);
+            final boolean hit = filter == null ? true
+                              : noPrefix ? name.indexOf('.') < 0
+                              : name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT));
+            if (hit) names.add(name);
         }
         Collections.sort(names);
         return names;
