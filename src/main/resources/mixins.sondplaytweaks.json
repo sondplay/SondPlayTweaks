@@ -6,6 +6,7 @@
   "target": "@env(DEFAULT)",
   "mixins": [
     "MixinASMEventHandler",
+    "MixinEventBus",
     "MixinChunkSendGate",
     "MixinPathNavigateThrottle"
   ],

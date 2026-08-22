@@ -41,6 +41,9 @@ public final class Stats {
     public static final LongAdder shsHandlersMatched = new LongAdder();
     /** Handler calls cancelled because the entity is not a player. */
     public static final LongAdder shsSkippedNotPlayer = new LongAdder();
+
+    /** Dispatches where the listener array handed to the loop was already the shortened one. */
+    public static final LongAdder shsDispatchShortened = new LongAdder();
     /** Handler calls cancelled because the player is not carrying the mod's gear. */
     public static final LongAdder shsSkippedNoGear = new LongAdder();
     /** Handler calls let through. */
@@ -144,6 +147,7 @@ public final class Stats {
 
         long shsMatched = shsHandlersMatched.sumThenReset();
         long shsMob = shsSkippedNotPlayer.sumThenReset();
+        long shsShort = shsDispatchShortened.sumThenReset();
         long shsGear = shsSkippedNoGear.sumThenReset();
         long shsOk = shsAllowed.sumThenReset();
         long shsScans = shsGearScans.sumThenReset();
@@ -208,6 +212,10 @@ public final class Stats {
             }
             sb.append("\n               gear rescans ").append(shsScans)
               .append("  (expect ~1/player/second — a large number means the cache is not holding)");
+            if (shsShort > 0) {
+                sb.append("\n               dispatch shortened ").append(shsShort)
+                  .append(" time(s) — the listener array itself was already smaller");
+            }
         }
 
         if (Cfg.worldgenCascadeFixes) {

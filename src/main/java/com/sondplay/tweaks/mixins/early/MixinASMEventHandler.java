@@ -19,7 +19,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -71,7 +70,7 @@ public abstract class MixinASMEventHandler {
      * Bounded by the number of registered listeners.
      */
     private static final Map<Object, Boolean> sondplaytweaks$isTargetHandler =
-            new IdentityHashMap<Object, Boolean>(512);
+            new java.util.concurrent.ConcurrentHashMap<Object, Boolean>(512);
 
     /**
      * Whether a player is carrying the mod's gear, by entity id, refreshed at most once a second.
@@ -80,7 +79,7 @@ public abstract class MixinASMEventHandler {
      * ~250 handlers would rescan the player's armour and hotbar every tick.
      */
     private static final Map<Integer, long[]> sondplaytweaks$playerGear =
-            new java.util.HashMap<Integer, long[]>(8);
+            new java.util.concurrent.ConcurrentHashMap<Integer, long[]>(8);
     private static final long sondplaytweaks$GEAR_TTL_MS = 1000L;
     private static long sondplaytweaks$invokes = 0L;
 
@@ -93,6 +92,7 @@ public abstract class MixinASMEventHandler {
         if (isTarget == null) {
             isTarget = sondplaytweaks$computeIsTargetHandler();
             sondplaytweaks$isTargetHandler.put(this, isTarget);
+            com.sondplay.tweaks.ShsFilter.record(this, isTarget.booleanValue());
             if (isTarget) {
                 Stats.shsHandlersMatched.increment();
                 Log.verbose("superheroes: matched handler " + this.readable);

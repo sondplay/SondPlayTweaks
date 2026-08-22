@@ -252,6 +252,19 @@ public final class Cfg {
      * ItemStacks on a client-side thread and takes memory to 99% within two minutes of loading a
      * world. Costs the repair tab in the NEI panel and nothing else. See MixinNEIRepairCache.
      */
+    /**
+     * Removes the Superheroes Unlimited listeners from the dispatch array for mobs, instead of
+     * calling all ~250 and having each return at once. Needs superheroesGuard, which is what
+     * decides which listeners those are. See MixinEventBus.
+     */
+    public static boolean superheroesEventBusFilter = true;
+
+    /**
+     * Lets the OreSpawn beaver fell any log in the ore dictionary, not only Blocks.log. Without
+     * this it ignores acacia and dark oak as well as every modded tree. See MixinBeaverEatsAllWood.
+     */
+    public static boolean beaverEatsModdedWood = true;
+
     public static boolean neiSkipRepairCache = true;
 
     public static String honestChunkSendDims = "80,81,82,83,84,85";
@@ -426,6 +439,14 @@ public final class Cfg {
           + "#                       within two minutes of loading a world. Costs the repair tab\n"
           + "#                       in the NEI panel and nothing else; anvils work normally.\n"
           + "# superheroesGuard      skips Superheroes Unlimited event handlers for entities they\n"
+          + "#                       cannot affect. Cancels ~250 listeners per mob per tick.\n"
+          + "# superheroesEventBusFilter  goes one further and takes those listeners out of the\n"
+          + "#                       dispatch array for mobs, so the loop does not walk them at\n"
+          + "#                       all. Same listeners, same outcome, fewer iterations. Needs\n"
+          + "#                       superheroesGuard on, since that is what classifies them.\n"
+          + "# beaverEatsModdedWood  the OreSpawn beaver only knows Blocks.log, so acacia, dark oak\n"
+          + "#                       and every modded tree are invisible to it. Reads logWood from\n"
+          + "#                       the ore dictionary instead. Only adds; never removes.\n"
           + "#                       cannot affect\n"
           + "# wakandaBiomeFix       lets the Superheroes Unlimited Wakanda map work in every jungle.\n"
           + "#                       The mod compares the biome by identity against one vanilla\n"
@@ -464,6 +485,8 @@ public final class Cfg {
 
         orespawnLeaves       = bool(p, "orespawnLeaves", orespawnLeaves);
         neiSkipRepairCache   = bool(p, "neiSkipRepairCache", neiSkipRepairCache);
+        superheroesEventBusFilter = bool(p, "superheroesEventBusFilter", superheroesEventBusFilter);
+        beaverEatsModdedWood = bool(p, "beaverEatsModdedWood", beaverEatsModdedWood);
         superheroesGuard     = bool(p, "superheroesGuard", superheroesGuard);
         orespawnPathThrottle = bool(p, "orespawnPathThrottle", orespawnPathThrottle);
         worldgenCascadeFixes = bool(p, "worldgenCascadeFixes", worldgenCascadeFixes);
@@ -554,6 +577,8 @@ public final class Cfg {
              */
             w.write("orespawnLeaves=" + orespawnLeaves + "\n");
             w.write("neiSkipRepairCache=" + neiSkipRepairCache + "\n");
+            w.write("superheroesEventBusFilter=" + superheroesEventBusFilter + "\n");
+            w.write("beaverEatsModdedWood=" + beaverEatsModdedWood + "\n");
             w.write("superheroesGuard=" + superheroesGuard + "\n");
             w.write("orespawnPathThrottle=" + orespawnPathThrottle + "\n");
             w.write("worldgenCascadeFixes=" + worldgenCascadeFixes + "\n");
