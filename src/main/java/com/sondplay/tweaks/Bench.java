@@ -339,12 +339,16 @@ public final class Bench {
         }
     }
 
-    private static void skipEmpty() {
+    private static void recordSkip() {
         current.note = "nenhum nasceu - o mod recusou o spawn";
         results.add(current);
         writeCsv(current);
         say(listener, "  " + job.name + ": nenhum nasceu, pulando");
         cleanup();
+    }
+
+    private static void skipEmpty() {
+        recordSkip();
         nextJob();
     }
 
@@ -354,43 +358,59 @@ public final class Bench {
         ticksLeft = SETTLE_TICKS;
     }
 
+    /**
+     * Advances to the next subject, looping rather than recursing past the ones that cannot be run.
+     *
+     * A subject where nothing spawned takes no time to reject, and a sweep of seven hundred can hit a
+     * long run of them where a mod registers entities it will not let anyone create. Skipping by
+     * calling this method again would nest one stack frame per rejection.
+     */
     private static void nextJob() {
-        if (queue.isEmpty()) {
-            if (results.size() > 1) reportTable();
-            say(listener, "pronto — " + results.size() + " resultado(s) em " + CSV.getPath());
-            results.clear();
-            phase = Phase.IDLE;
-            return;
-        }
-        job = queue.poll();
-        doneJobs++;
-        current = new Result();
-        current.label = job.name + " x" + job.count + (job.abKey == null ? "" : "  [" + job.abKey + "]");
-        current.asked = job.count;
-        current.ab = job.abKey != null;
-        repsLeft = job.reps();
-        if (job.abKey != null) { abStateOn = true; flipAb(true); }
-        sweepWorldClean();
-        resetWindow();
-        // O vazio e sempre o mesmo vazio, porque o mundo acaba de ser limpo. Remedi-lo por assunto
-        // gastaria um terco de uma varredura de setecentos cronometrando a mesma coisa: vinte e cinco
-        // dos setenta e seis minutos. Remede a cada BASELINE_EVERY, o que ainda pega qualquer deriva
-        // dentro de dois minutos, e o csv registra em cada linha se aquele vazio foi medido ou herdado.
-        baselineWasReused = job.abKey == null && totalJobs > 4
-                         && lastBaseline > 0.0D && jobsSinceBaseline < BASELINE_EVERY;
-        if (baselineWasReused) {
+        while (true) {
+            if (queue.isEmpty()) {
+                if (results.size() > 1) reportTable();
+                say(listener, "pronto — " + results.size() + " resultado(s) em " + CSV.getPath());
+                results.clear();
+                phase = Phase.IDLE;
+                return;
+            }
+
+            job = queue.poll();
+            doneJobs++;
+            current = new Result();
+            current.label = job.name + " x" + job.count + (job.abKey == null ? "" : "  [" + job.abKey + "]");
+            current.asked = job.count;
+            current.ab = job.abKey != null;
+            repsLeft = job.reps();
+            if (job.abKey != null) { abStateOn = true; flipAb(true); }
+
+            if (totalJobs > 4 && doneJobs % 10 == 1) {
+                say(listener, doneJobs + "/" + totalJobs + " — faltam ~"
+                            + ((totalJobs - doneJobs) * secsPerSubject() / 60) + " min");
+            }
+
+            sweepWorldClean();
+            resetWindow();
+
+            // O vazio e sempre o mesmo vazio, porque o mundo acaba de ser limpo. Remedi-lo por
+            // assunto gastaria um terco de uma varredura de setecentos cronometrando a mesma coisa:
+            // vinte e cinco dos setenta e seis minutos. Remede a cada BASELINE_EVERY, o que ainda
+            // pega deriva dentro de dois minutos, e cada linha do csv diz qual dos dois foi.
+            baselineWasReused = job.abKey == null && totalJobs > 4
+                             && lastBaseline > 0.0D && jobsSinceBaseline < BASELINE_EVERY;
+
+            if (!baselineWasReused) {
+                phase = Phase.BASELINE;
+                ticksLeft = BASELINE_TICKS;
+                return;
+            }
+
             jobsSinceBaseline++;
             current.empty = lastBaseline;
             put();
-            if (job.kind == Kind.ENTITY && current.took == 0) { skipEmpty(); return; }
+            if (job.kind == Kind.ENTITY && current.took == 0) { recordSkip(); continue; }
             goSettle();
             return;
-        }
-        phase = Phase.BASELINE;
-        ticksLeft = BASELINE_TICKS;
-        if (totalJobs > 4 && doneJobs % 10 == 1) {
-            final int secsLeft = (totalJobs - doneJobs) * secsPerSubject();
-            say(listener, doneJobs + "/" + totalJobs + " — faltam ~" + (secsLeft / 60) + " min");
         }
     }
 
