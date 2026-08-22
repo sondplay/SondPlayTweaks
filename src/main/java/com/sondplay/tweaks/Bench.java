@@ -4,10 +4,14 @@ import net.minecraft.block.Block;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
+import net.minecraft.entity.IProjectile;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
 
+import java.io.File;
+import java.io.FileWriter;
+import java.io.Writer;
 import java.lang.reflect.Field;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -16,6 +20,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
 /**
  * Puts a known number of one thing into an empty world and reports what it costs the server tick.
@@ -26,45 +31,102 @@ import java.util.Locale;
  * Superheroes Unlimited — not because those are cheap, but because none of them were in the water.
  * Reading that as "only OreSpawn is expensive" is reading the location, not the mods.
  *
- * A flat world with nothing in it and N copies of one mob answers what the profile cannot: what
- * does THIS thing cost, alone, reproducibly, with nothing else to blame.
+ * WHAT IT MEASURES. The tick, end to end, timed from the START and END of ServerTickEvent. The
+ * server keeps its own tickTimeArray and reading that would be simpler, but it is a rolling window
+ * of a hundred ticks: a measurement shorter than five seconds measures a window that has not turned
+ * over yet, which made every phase five seconds long and a sweep of a large mod take hours.
  *
- * WHAT IT MEASURES. The server's own tickTimeArray — the hundred most recent tick durations in
- * nanoseconds, the same number /spark tps reports, so any result here can be sanity-checked against
- * it. It is sampled after a quiet baseline and again with the subject present, and the answer is the
- * difference. No stacks and no attribution inside the tick: just the honest wall cost of the thing
- * being there.
+ * HOW MANY TIMES IT MEASURES, AND WHY IT DIFFERS BY MODE. Two identical runs of the same subject
+ * came out at 9.01 and 10.76 ms, so the noise floor here is around 1.8 ms.
  *
- * FOUR MODES.
- *   one     a single entity, or a single block placed in a grid
- *   sweep   a whole batch, one at a time, ranked at the end — for asking "which of these mods
- *           actually costs anything" instead of guessing
- *   ab      the same subject measured with one of our config switches ON and then OFF, which is
- *           the only way to prove a patch does what its comment claims
+ *   sweep   one window per subject. Triage is looking for the difference between 2 and 91 ms, which
+ *           is far above that floor, and a second window per subject would double an already long
+ *           run to buy precision nobody is going to use.
+ *   one     three windows, reported as the median with the spread beside it, because a single
+ *           number invites more confidence than one window earns.
+ *   ab      the switch is flipped between every window and the two sides are alternated — on, off,
+ *           on, off, on, off — then averaged. Measuring all of A and then all of B lets anything
+ *           that drifts during the run land entirely on one side and be read as the patch working.
+ *           Alternating cancels drift; averaging three of each cuts the floor.
  *
- * THE RESULT IS ONLY AS GOOD AS THE POPULATION, so the population is reported. Mods refuse spawns,
- * mobs suffocate, hostiles kill each other and peaceful difficulty deletes them. Every run prints
- * how many were asked for, how many took, and how many were still alive at the end; a run that lost
- * a fifth of them is marked unreliable rather than quietly averaged.
+ * PROJECTILES ARE SKIPPED. Six of the first twenty-five sampled were arrows and thrown things, which
+ * die on contact: they measured the explosion rather than the entity, and one came out negative.
+ * Anything implementing IProjectile, or extending EntityThrowable or EntityFireball, is not queued.
+ *
+ * THE SAMPLE IS SHUFFLED, not taken at a constant stride. Stride over an alphabetical list is
+ * systematic, not random, and mod authors name things in families — which is exactly why those six
+ * projectiles arrived together. The shuffle uses a fixed seed so two runs of the same filter compare.
+ *
+ * RESULTS GO TO A FILE. A sweep of a large mod produces hundreds of lines and the chat buffer holds
+ * about a hundred, so most of a long run would scroll away before it could be read. Every result is
+ * appended to config/sondplaytweaks-bench.csv as it completes; the chat gets progress and the top of
+ * the ranking.
  *
  * IT REFUSES OUTSIDE CREATIVE. Dropping hundreds of hostile mobs into a survival world is not a
- * measurement, it is an accident. Everything spawned or placed is tracked and undone at the end,
- * including when the run is aborted.
+ * measurement, it is an accident. Everything spawned or placed is undone, including on abort.
  */
 public final class Bench {
 
     private Bench() {}
 
-    private static final int BASELINE_TICKS = 40;    // 2 s parado
-    private static final int SETTLE_TICKS   = 20;    // 1 s pro assunto assentar
-    private static final int MEASURE_TICKS  = 60;    // 3 s medindo
+    private static final int BASELINE_TICKS = 40;   // 2 s parado
+    private static final int SETTLE_TICKS   = 20;   // 1 s pro assunto assentar
+    private static final int MEASURE_TICKS  = 60;   // 3 s medindo
     private static final int MAX_COUNT      = 800;
-    private static final int DEFAULT_SAMPLE = 25;    // quantas entidades distintas por sweep
+    private static final int DEFAULT_SAMPLE = 25;
+    private static final int REPS_ONE       = 3;
+    private static final int REPS_AB        = 3;    // tres de cada lado, alternados
+    private static final long SHUFFLE_SEED  = 20260822L;
+    private static final File CSV = new File("config/sondplaytweaks-bench.csv");
 
-    /** Cronometro do tick, alimentado pelo START e pelo END do ServerTickEvent. */
-    private static long tickStartNanos;
-    private static long windowNanos;
-    private static int  windowTicks;
+    private enum Kind { ENTITY, BLOCK }
+    private enum Phase { IDLE, BASELINE, SETTLE, MEASURE }
+
+    private static final class Job {
+        final Kind kind; final String name; final int count; final String abKey;
+        Job(Kind kind, String name, int count, String abKey) {
+            this.kind = kind; this.name = name; this.count = count; this.abKey = abKey;
+        }
+        int reps() { return abKey != null ? REPS_AB * 2 : (kind == Kind.BLOCK ? 1 : repsForPlain); }
+    }
+
+    private static int repsForPlain = 1;            // sweep usa 1, "one" sobe pra REPS_ONE
+
+    private static final class Result {
+        String label, note = "";
+        int asked, took, alive;
+        double empty;
+        boolean ab;
+        final List<Double> on = new ArrayList<Double>();
+        final List<Double> off = new ArrayList<Double>();
+        double cost()    { return median(on) - empty; }
+        double costOff() { return median(off) - empty; }
+        double spread()  { return on.size() < 2 ? 0.0D : max(on) - min(on); }
+        double abDelta() { return median(off) - median(on); }
+    }
+
+    private static final Deque<Job> queue = new ArrayDeque<Job>();
+    private static final List<Result> results = new ArrayList<Result>();
+    private static final List<Entity> spawned = new ArrayList<Entity>();
+
+    private static final class Restore {
+        final int x, y, z, meta; final Block was;
+        Restore(int x, int y, int z, Block was, int meta) { this.x=x; this.y=y; this.z=z; this.was=was; this.meta=meta; }
+    }
+    private static final List<Restore> placed = new ArrayList<Restore>();
+
+    private static Phase phase = Phase.IDLE;
+    private static int ticksLeft, repsLeft, doneJobs, totalJobs;
+    private static boolean abStateOn;
+    private static Job job;
+    private static Result current;
+    private static ICommandSender listener;
+    private static Boolean abOriginal;
+    private static int sampleSize = DEFAULT_SAMPLE;
+
+    // cronometro
+    private static long tickStartNanos, windowNanos;
+    private static int windowTicks;
 
     static void tickStart() { tickStartNanos = System.nanoTime(); }
 
@@ -80,83 +142,37 @@ public final class Bench {
         return windowTicks == 0 ? 0.0D : (windowNanos / (double) windowTicks) / 1.0e6D;
     }
 
-    private enum Kind { ENTITY, BLOCK }
-    private enum Phase { IDLE, BASELINE, SETTLE_A, MEASURE_A, SETTLE_B, MEASURE_B, NEXT }
-
-    private static final class Job {
-        final Kind kind; final String name; final int count; final String abKey;
-        Job(Kind kind, String name, int count, String abKey) {
-            this.kind = kind; this.name = name; this.count = count; this.abKey = abKey;
-        }
-    }
-
-    private static final class Result {
-        String label; int asked, took, alive;
-        double empty, withIt, withItOff;
-        boolean ab; String note = "";
-        double cost() { return withIt - empty; }
-        double per100() { return alive == 0 ? 0.0D : cost() * 100.0D / alive; }
-        double abDelta() { return withItOff - withIt; }
-    }
-
-    private static final Deque<Job> queue = new ArrayDeque<Job>();
-    private static final List<Result> results = new ArrayList<Result>();
-    private static final List<Entity> spawned = new ArrayList<Entity>();
-    /** O que estava ali antes, guardado pelo objeto Block e nao pelo id: menos um nome SRG pra errar. */
-    private static final class Restore {
-        final int x, y, z, meta; final Block was;
-        Restore(int x, int y, int z, Block was, int meta) {
-            this.x = x; this.y = y; this.z = z; this.was = was; this.meta = meta;
-        }
-    }
-    private static final List<Restore> placed = new ArrayList<Restore>();
-
-    private static Phase phase = Phase.IDLE;
-    private static int ticksLeft;
-    private static Job job;
-    private static Result current;
-    private static ICommandSender listener;
-    private static Boolean abOriginal;
-    private static int sampleSize = DEFAULT_SAMPLE;
-
     static boolean running() { return phase != Phase.IDLE; }
 
     // ---------------------------------------------------------------- entradas
 
     static void help(ICommandSender s) {
-        say(s, "/spt bench <entity> [n]            um mob");
-        say(s, "/spt bench block <bloco> [n]       um bloco, em grade");
-        say(s, "/spt bench sweep <filtro> [n]      todos que casam, um por vez, ranqueado");
-        say(s, "/spt bench ab <chave> <entity> [n] mede com o patch ligado e desligado");
-        say(s, "/spt bench clear                  mata tudo que nao e jogador, antes de medir");
-        say(s, "/spt bench sample <n>              quantas entidades distintas por sweep (25)");
-        say(s, "/spt bench mods                    quantas entidades cada mod tem, e quanto demora");
-        say(s, "/spt bench list [filtro]           nomes de entidade registrados");
-        say(s, "/spt bench keys                    chaves do Cfg que o modo ab aceita");
-        say(s, "/spt bench stop");
+        say(s, "/spt bench <entity> [n]             um mob, tres medidas, mediana e dispersao");
+        say(s, "/spt bench block <bloco> [n]        um bloco, em grade");
+        say(s, "/spt bench sweep <filtro> [n]       lote, uma medida cada, ranqueado");
+        say(s, "/spt bench ab <chave> <entity> [n]  patch ligado e desligado, alternado 3x");
+        say(s, "/spt bench clear                    mata tudo que nao e jogador");
+        say(s, "/spt bench sample <n>               entidades distintas por sweep (" + DEFAULT_SAMPLE + ")");
+        say(s, "/spt bench mods                     entidades por mod, e quanto demora");
+        say(s, "/spt bench fresh                    arquiva o csv e recomeca a varredura do zero");
+        say(s, "/spt bench list [filtro] · keys · stop");
+        say(s, "resultados vao para config/sondplaytweaks-bench.csv");
     }
 
     static void list(ICommandSender sender, String filter) {
         final List<String> names = matching(filter);
-        say(sender, names.size() + " entity name(s)" + (filter == null ? "" : " matching \"" + filter + "\""));
+        say(sender, names.size() + " nome(s)" + (filter == null ? "" : " com \"" + filter + "\""));
         printWrapped(sender, names);
     }
 
     static void keys(ICommandSender sender) {
         final List<String> names = new ArrayList<String>();
-        for (Field f : Cfg.class.getFields()) {
-            if (f.getType() == boolean.class) names.add(f.getName());
-        }
+        for (Field f : Cfg.class.getFields()) if (f.getType() == boolean.class) names.add(f.getName());
         Collections.sort(names);
-        say(sender, names.size() + " switch(es) the ab mode can flip:");
+        say(sender, names.size() + " chave(s) que o modo ab aceita:");
         printWrapped(sender, names);
     }
 
-    /**
-     * Registered entities grouped by the prefix their mod gives them, with how long a sweep of each
-     * would take. Asked before committing, because a sweep is fifteen seconds per entity and some
-     * mods register two hundred of them — that is an hour of standing still, decided by accident.
-     */
     static void mods(ICommandSender sender) {
         final java.util.Map<String, Integer> byPrefix = new java.util.TreeMap<String, Integer>();
         for (String name : matching(null)) {
@@ -179,106 +195,93 @@ public final class Bench {
             say(sender, String.format(Locale.ROOT, "  %-22s %4d entidades   sweep = %d min",
                     e.getKey(), Integer.valueOf(n), Integer.valueOf(Math.max(1, n * secs / 60))));
         }
-        say(sender, "depois: /spt bench sweep <prefixo> [n]   — aceita varios separados por virgula");
+    }
+
+    static void clear(ICommandSender sender) {
+        if (!creative(sender)) return;
+        final World world = ((EntityPlayer) sender).func_130014_f_();
+        final List<Entity> doomed = new ArrayList<Entity>();
+        for (Object o : world.field_147482_g) if (o instanceof Entity && !(o instanceof EntityPlayer)) doomed.add((Entity) o);
+        for (Entity e : doomed) if (!e.field_70128_L) e.func_70106_y();
+        say(sender, doomed.size() + " entidade(s) removida(s) — mundo limpo pra medir");
+    }
+
+    static void sample(ICommandSender sender, int n) {
+        sampleSize = Math.max(1, Math.min(2000, n));
+        say(sender, "sweeps agora testam ate " + sampleSize + " entidades distintas");
     }
 
     static void one(ICommandSender sender, String entity, int count) {
         if (!ready(sender, count)) return;
         if (!EntityList.field_75625_b.containsKey(entity)) {
-            say(sender, "no entity registered as \"" + entity + "\" — try /spt bench list " + entity);
+            say(sender, "nao existe entidade \"" + entity + "\" — /spt bench list " + entity);
             return;
         }
+        repsForPlain = REPS_ONE;
         queue.add(new Job(Kind.ENTITY, entity, count, null));
         begin(sender);
     }
 
     static void block(ICommandSender sender, String blockName, int count) {
         if (!ready(sender, count)) return;
-        if (Block.field_149771_c.func_82594_a(blockName) == null) {
-            say(sender, "no block registered as \"" + blockName + "\"");
-            return;
-        }
+        if (Block.field_149771_c.func_82594_a(blockName) == null) { say(sender, "nao existe bloco \"" + blockName + "\""); return; }
         queue.add(new Job(Kind.BLOCK, blockName, count, null));
         begin(sender);
     }
 
     static void sweep(ICommandSender sender, String filter, int count) {
         if (!ready(sender, count)) return;
-        // Virgula separa varios filtros, pra nao ter que rodar um sweep por mod e ficar de baba-ovo
-        // do prompt: "sweep twilight,erebus,sus" enfileira os tres de uma vez.
+
         final List<String> names = new ArrayList<String>();
         for (String piece : filter.split(",")) {
             final String trimmed = piece.trim();
             if (trimmed.isEmpty()) continue;
             for (String n : matching(trimmed)) if (!names.contains(n)) names.add(n);
         }
-        Collections.sort(names);
-        if (names.isEmpty()) { say(sender, "nothing matches \"" + filter + "\""); return; }
+        if (names.isEmpty()) { say(sender, "nada casa com \"" + filter + "\""); return; }
 
-        // Nao se mede setecentas entidades pra achar as cinco que pesam. Quando a lista passa do
-        // limite, a amostra e tirada em passo constante ao longo dela inteira - nao os primeiros N,
-        // que na ordem alfabetica seriam todos do mesmo canto do mod.
+        final int beforeFilter = names.size();
+        dropProjectiles(names, sender);
+        final int beforeDone = names.size();
+        names.removeAll(alreadyMeasured());
+        if (beforeDone != names.size()) {
+            say(sender, (beforeDone - names.size()) + " ja medidos, fora da fila — /spt bench fresh pra recomecar do zero");
+        }
+        if (names.isEmpty()) { say(sender, "tudo desse filtro ja foi medido"); return; }
+        if (names.isEmpty()) { say(sender, "so havia projetil nesse filtro, e projetil nao mede nada"); return; }
+
+        // Embaralhado, nao em passo: passo sobre lista alfabetica e sistematico, e autor de mod nomeia
+        // em familia - foi assim que seis projeteis vizinhos cairam na mesma amostra. Semente fixa
+        // para que duas rodadas do mesmo filtro comparem entre si.
         final int total = names.size();
         if (total > sampleSize) {
-            final List<String> picked = new ArrayList<String>(sampleSize);
-            for (int i = 0; i < sampleSize; i++) picked.add(names.get((int) ((long) i * total / sampleSize)));
-            names.clear();
-            names.addAll(picked);
-            say(sender, "amostra de " + sampleSize + " das " + total
-                      + " — passo constante pela lista. /spt bench sample <n> muda isso.");
+            Collections.shuffle(names, new Random(SHUFFLE_SEED));
+            while (names.size() > sampleSize) names.remove(names.size() - 1);
+            Collections.sort(names);
+            say(sender, "amostra embaralhada de " + sampleSize + " das " + total);
         }
+        if (beforeFilter != total) say(sender, (beforeFilter - total) + " projetil(eis) fora da fila");
+
+        repsForPlain = 1;
         for (String name : names) queue.add(new Job(Kind.ENTITY, name, count, null));
-        say(sender, "sweeping " + names.size() + " entities, about "
-                  + (names.size() * (BASELINE_TICKS + SETTLE_TICKS + MEASURE_TICKS) / 20) + "s total");
         begin(sender);
     }
 
     static void ab(ICommandSender sender, String cfgKey, String entity, int count) {
         if (!ready(sender, count)) return;
-        if (cfgField(cfgKey) == null) { say(sender, "no boolean switch named \"" + cfgKey + "\" — /spt bench keys"); return; }
-        if (!EntityList.field_75625_b.containsKey(entity)) { say(sender, "no entity named \"" + entity + "\""); return; }
+        if (cfgField(cfgKey) == null) { say(sender, "nao existe chave booleana \"" + cfgKey + "\" — /spt bench keys"); return; }
+        if (!EntityList.field_75625_b.containsKey(entity)) { say(sender, "nao existe entidade \"" + entity + "\""); return; }
         queue.add(new Job(Kind.ENTITY, entity, count, cfgKey));
         begin(sender);
     }
 
-    static void sample(ICommandSender sender, int n) {
-        sampleSize = Math.max(1, Math.min(400, n));
-        say(sender, "sweeps agora testam ate " + sampleSize + " entidades distintas");
-    }
-
-    /**
-     * Kills every entity in the world that is not a player, and says how many.
-     *
-     * A measurement is only as clean as what is already standing there. A flat world made for
-     * testing collects things fast — a couple of hundred cows from one bone meal accident, the
-     * previous run's leftovers if it was aborted the hard way — and each of them is in the baseline
-     * AND in the measurement, which makes small differences disappear into the noise.
-     *
-     * peaceful and back is the vanilla way to do this and it only clears hostiles. This clears
-     * everything that is not a player, which is what a bench actually wants.
-     */
-    static void clear(ICommandSender sender) {
-        if (!(sender instanceof EntityPlayer)) { say(sender, "run this as a player"); return; }
-        if (!((EntityPlayer) sender).field_71075_bZ.field_75098_d) {
-            say(sender, "creative only — this kills everything that is not a player");
-            return;
-        }
-        final World world = ((EntityPlayer) sender).func_130014_f_();
-        final List<Entity> doomed = new ArrayList<Entity>();
-        for (Object o : world.field_147482_g) {
-            if (o instanceof Entity && !(o instanceof EntityPlayer)) doomed.add((Entity) o);
-        }
-        for (Entity e : doomed) if (!e.field_70128_L) e.func_70106_y();
-        say(sender, doomed.size() + " entidade(s) removida(s) — o mundo esta limpo pra medir");
-    }
-
     static void stop(ICommandSender sender) {
-        if (!running()) { say(sender, "nothing running"); return; }
+        if (!running()) { say(sender, "nada rodando"); return; }
         restoreAb();
         cleanup();
         queue.clear();
         phase = Phase.IDLE;
-        say(sender, "aborted; everything spawned or placed has been undone");
+        say(sender, "abortado; tudo que foi spawnado ou colocado voltou ao normal");
     }
 
     // ---------------------------------------------------------------- maquina
@@ -290,41 +293,39 @@ public final class Bench {
         switch (phase) {
             case BASELINE:
                 current.empty = windowMs();
-                warnIfCrowded();
                 put();
-                current.alive = countAlive();
-                resetWindow();
-                phase = Phase.SETTLE_A;
-                ticksLeft = SETTLE_TICKS;
+                if (job.kind == Kind.ENTITY && current.took == 0) {
+                    current.note = "nenhum nasceu — o mod recusou o spawn";
+                    results.add(current);
+                    writeCsv(current);
+                    say(listener, "  " + job.name + ": nenhum nasceu, pulando");
+                    cleanup();
+                    nextJob();
+                    break;
+                }
+                goSettle();
                 break;
 
-            case SETTLE_A:
+            case SETTLE:
                 resetWindow();
-                phase = Phase.MEASURE_A;
+                phase = Phase.MEASURE;
                 ticksLeft = MEASURE_TICKS;
                 break;
 
-            case MEASURE_A:
-                current.withIt = windowMs();
+            case MEASURE:
+                (abStateOn || job.abKey == null ? current.on : current.off).add(Double.valueOf(windowMs()));
                 current.alive = countAlive();
-                if (job.abKey == null) { finish(); break; }
-                current.ab = true;
-                flipAb(false);                       // agora com o patch DESLIGADO
-                resetWindow();
-                phase = Phase.SETTLE_B;
-                ticksLeft = SETTLE_TICKS;
-                break;
-
-            case SETTLE_B:
-                resetWindow();
-                phase = Phase.MEASURE_B;
-                ticksLeft = MEASURE_TICKS;
-                break;
-
-            case MEASURE_B:
-                current.withItOff = windowMs();
-                restoreAb();
-                finish();
+                if (--repsLeft > 0) {
+                    if (job.abKey != null) { abStateOn = !abStateOn; flipAb(abStateOn); }
+                    goSettle();
+                } else {
+                    restoreAb();
+                    cleanup();
+                    results.add(current);
+                    writeCsv(current);
+                    reportOne(current);
+                    nextJob();
+                }
                 break;
 
             default:
@@ -332,57 +333,48 @@ public final class Bench {
         }
     }
 
-    private static void finish() {
-        cleanup();
-        results.add(current);
-        reportOne(current);
-        nextJob();
+    private static void goSettle() {
+        resetWindow();
+        phase = Phase.SETTLE;
+        ticksLeft = SETTLE_TICKS;
     }
 
     private static void nextJob() {
         if (queue.isEmpty()) {
             if (results.size() > 1) reportTable();
+            say(listener, "pronto — " + results.size() + " resultado(s) em " + CSV.getPath());
             results.clear();
             phase = Phase.IDLE;
-            say(listener, "done");
             return;
         }
         job = queue.poll();
+        doneJobs++;
         current = new Result();
         current.label = job.name + " x" + job.count + (job.abKey == null ? "" : "  [" + job.abKey + "]");
         current.asked = job.count;
-        if (job.abKey != null) flipAb(true);          // primeira medida com o patch LIGADO
+        current.ab = job.abKey != null;
+        repsLeft = job.reps();
+        if (job.abKey != null) { abStateOn = true; flipAb(true); }
+        sweepWorldClean();
         resetWindow();
         phase = Phase.BASELINE;
         ticksLeft = BASELINE_TICKS;
-        say(listener, "» " + current.label);
+        if (totalJobs > 4 && doneJobs % 10 == 1) {
+            final int secsLeft = (totalJobs - doneJobs) * (BASELINE_TICKS + SETTLE_TICKS + MEASURE_TICKS) / 20;
+            say(listener, doneJobs + "/" + totalJobs + " — faltam ~" + (secsLeft / 60) + " min");
+        }
     }
 
     private static void begin(ICommandSender sender) {
         listener = sender;
         results.clear();
+        doneJobs = 0;
+        totalJobs = queue.size();
+        if (totalJobs > 1) {
+            say(sender, totalJobs + " subject(s), ~"
+                      + (totalJobs * (BASELINE_TICKS + SETTLE_TICKS + MEASURE_TICKS) / 20 / 60 + 1) + " min");
+        }
         nextJob();
-    }
-
-    // ---------------------------------------------------------------- medida
-
-    /** Um mundo com bicho de sobra mede o bicho de sobra junto, e some com a diferenca no ruido. */
-    private static void warnIfCrowded() {
-        if (!(listener instanceof EntityPlayer)) return;
-        int others = 0;
-        for (Object o : ((EntityPlayer) listener).func_130014_f_().field_147482_g) {
-            if (o instanceof Entity && !(o instanceof EntityPlayer)) others++;
-        }
-        if (others > 20) {
-            say(listener, "  ⚠ " + others + " entidades ja estavam no mundo — /spt bench clear antes de medir");
-        }
-    }
-
-    private static int countAlive() {
-        if (job.kind == Kind.BLOCK) return placed.size();
-        int n = 0;
-        for (Entity e : spawned) if (e != null && !e.field_70128_L) n++;
-        return n;
     }
 
     // ---------------------------------------------------------------- colocar e tirar
@@ -393,13 +385,11 @@ public final class Bench {
         final World world = player.func_130014_f_();
         if (job.kind == Kind.ENTITY) putEntities(player, world); else putBlocks(player, world);
         current.took = job.kind == Kind.ENTITY ? spawned.size() : placed.size();
-        if (current.took < current.asked) {
-            current.note = "só " + current.took + " de " + current.asked + " entraram";
-        }
+        current.alive = current.took;
+        if (current.took < current.asked) current.note = "so " + current.took + " de " + current.asked + " entraram";
     }
 
     private static void putEntities(EntityPlayer player, World world) {
-        // Um anel, nao uma pilha: mobs empilhados medem colisao entre si em vez de medirem o mob.
         for (int i = 0; i < job.count; i++) {
             final Entity entity = EntityList.func_75620_a(job.name, world);
             if (entity == null) continue;
@@ -407,8 +397,7 @@ public final class Bench {
             final double radius = 6.0D + (i % 7);
             entity.func_70012_b(player.field_70165_t + Math.cos(angle) * radius,
                                 player.field_70163_u + 1.0D,
-                                player.field_70161_v + Math.sin(angle) * radius,
-                                0.0F, 0.0F);
+                                player.field_70161_v + Math.sin(angle) * radius, 0.0F, 0.0F);
             if (world.func_72838_d(entity)) spawned.add(entity);
         }
     }
@@ -436,14 +425,98 @@ public final class Bench {
         spawned.clear();
         if (!placed.isEmpty() && listener instanceof EntityPlayer) {
             final World world = ((EntityPlayer) listener).func_130014_f_();
-            for (Restore r : placed) {
-                world.func_147465_d(r.x, r.y, r.z, r.was, r.meta, 3);
-            }
+            for (Restore r : placed) world.func_147465_d(r.x, r.y, r.z, r.was, r.meta, 3);
         }
         placed.clear();
     }
 
-    // ---------------------------------------------------------------- modo a/b
+    private static int countAlive() {
+        if (job.kind == Kind.BLOCK) return placed.size();
+        int n = 0;
+        for (Entity e : spawned) if (e != null && !e.field_70128_L) n++;
+        return n;
+    }
+
+    /**
+     * Empties the world of everything that is not a player, before every single baseline.
+     *
+     * Not politeness: several of these mobs summon. An Advent of Ascension boss leaves its minions
+     * behind, the minions are still there when the next subject is measured, and their cost lands on
+     * that subject instead. Over a sweep of hundreds this accumulates in one direction, which reads
+     * as "the later entries are more expensive" — a conclusion about the running order, not the mods.
+     * Items dropped on death do the same thing more quietly.
+     */
+    private static void sweepWorldClean() {
+        if (!(listener instanceof EntityPlayer)) return;
+        final World world = ((EntityPlayer) listener).func_130014_f_();
+        final List<Entity> doomed = new ArrayList<Entity>();
+        for (Object o : world.field_147482_g) {
+            if (o instanceof Entity && !(o instanceof EntityPlayer)) doomed.add((Entity) o);
+        }
+        for (Entity e : doomed) if (!e.field_70128_L) e.func_70106_y();
+    }
+
+    /**
+     * Subjects already written to the csv, so a sweep continues instead of restarting.
+     *
+     * A full sweep of Advent of Ascension is seven hundred subjects and over an hour of standing
+     * still, and an hour is long enough that something will interrupt it — a crash, a pause menu, a
+     * person with something else to do. Restarting from zero each time means the sweep never
+     * finishes. Reading back what is already on disk means it can be done in pieces.
+     */
+    private static java.util.Set<String> alreadyMeasured() {
+        final java.util.Set<String> done = new java.util.HashSet<String>();
+        if (!CSV.isFile()) return done;
+        java.io.BufferedReader r = null;
+        try {
+            r = new java.io.BufferedReader(new java.io.FileReader(CSV));
+            String line;
+            while ((line = r.readLine()) != null) {
+                final String[] col = line.split(",", -1);
+                if (col.length < 9) continue;
+                // Uma linha de a/b nao conta como medida: senao um /spt bench ab feito antes some
+                // silenciosamente da varredura completa depois, e o buraco nao aparece em lugar nenhum.
+                if (!col[8].trim().isEmpty()) continue;
+                final int x = col[0].lastIndexOf(" x");
+                done.add(x > 0 ? col[0].substring(0, x) : col[0]);
+            }
+        } catch (Throwable t) {
+        } finally {
+            if (r != null) try { r.close(); } catch (Throwable t) { }
+        }
+        done.remove("subject");
+        return done;
+    }
+
+    static void fresh(ICommandSender sender) {
+        if (running()) { say(sender, "para a rodada primeiro — /spt bench stop"); return; }
+        if (!CSV.isFile()) { say(sender, "nao ha csv pra limpar"); return; }
+        final File keep = new File(CSV.getParentFile(), "sondplaytweaks-bench.anterior.csv");
+        keep.delete();
+        final boolean moved = CSV.renameTo(keep);
+        say(sender, moved ? "csv anterior guardado como " + keep.getName() + "; o proximo sweep comeca do zero"
+                          : "nao consegui mover o csv");
+    }
+
+    /** Projetil morre no impacto: mediria a explosao, nao a entidade. Um deles chegou a dar negativo. */
+    private static void dropProjectiles(List<String> names, ICommandSender sender) {
+        if (!(sender instanceof EntityPlayer)) return;
+        final World world = ((EntityPlayer) sender).func_130014_f_();
+        final List<String> keep = new ArrayList<String>(names.size());
+        for (String name : names) {
+            Entity probe = null;
+            try { probe = EntityList.func_75620_a(name, world); } catch (Throwable t) { }
+            final boolean projectile = probe instanceof IProjectile
+                    || probe instanceof net.minecraft.entity.projectile.EntityThrowable
+                    || probe instanceof net.minecraft.entity.projectile.EntityFireball;
+            if (probe != null && !projectile) keep.add(name);
+            if (probe != null) probe.func_70106_y();
+        }
+        names.clear();
+        names.addAll(keep);
+    }
+
+    // ---------------------------------------------------------------- a/b
 
     private static Field cfgField(String name) {
         try {
@@ -453,14 +526,13 @@ public final class Bench {
     }
 
     private static void flipAb(boolean value) {
+        if (job == null || job.abKey == null) return;
         final Field f = cfgField(job.abKey);
         if (f == null) return;
         try {
             if (abOriginal == null) abOriginal = Boolean.valueOf(f.getBoolean(null));
             f.setBoolean(null, value);
-        } catch (Throwable t) {
-            say(listener, "could not flip " + job.abKey + ": " + t);
-        }
+        } catch (Throwable t) { say(listener, "nao consegui virar " + job.abKey + ": " + t); }
     }
 
     private static void restoreAb() {
@@ -473,17 +545,22 @@ public final class Bench {
     // ---------------------------------------------------------------- saida
 
     private static void reportOne(Result r) {
-        say(listener, String.format(Locale.ROOT, "  vazio %6.2f  com %6.2f  →  custo %6.2f ms/tick  (%.2f por 100)",
-                r.empty, r.withIt, r.cost(), r.per100()));
         if (r.ab) {
-            say(listener, String.format(Locale.ROOT, "  com o patch DESLIGADO: %6.2f  →  o patch economiza %6.2f ms/tick",
-                    r.withItOff, r.abDelta()));
+            say(listener, String.format(Locale.ROOT, "  ligado %6.2f   desligado %6.2f   →  o patch economiza %6.2f ms/tick",
+                    r.cost(), r.costOff(), r.abDelta()));
+            final double floor = Math.max(r.spread(), 0.3D);
+            if (Math.abs(r.abDelta()) < floor) {
+                say(listener, String.format(Locale.ROOT,
+                        "  a diferenca (%.2f) e menor que a propria variacao (%.2f) — inconclusivo, nao \"nao ajuda\"",
+                        Double.valueOf(Math.abs(r.abDelta())), Double.valueOf(floor)));
+            }
+        } else {
+            say(listener, String.format(Locale.ROOT, "  vazio %6.2f  →  custo %6.2f ms/tick  (%.3f por bicho)%s",
+                    r.empty, r.cost(), r.alive == 0 ? 0.0D : r.cost() / r.alive,
+                    r.on.size() > 1 ? String.format(Locale.ROOT, "  ±%.2f", Double.valueOf(r.spread())) : ""));
         }
-        if (!r.note.isEmpty()) say(listener, "  ⚠ " + r.note);
-        if (r.alive < r.took * 0.8D) {
-            say(listener, "  ⚠ " + (r.took - r.alive) + " morreram durante a medida — número pouco confiável");
-        }
-        if (!r.ab && r.cost() < 0.5D) say(listener, "  abaixo de meio milissegundo: esse não é o seu problema");
+        if (!r.note.isEmpty()) say(listener, "  " + r.note);
+        if (r.alive < r.took * 0.8D) say(listener, "  " + (r.took - r.alive) + " morreram — numero pouco confiavel");
     }
 
     private static void reportTable() {
@@ -491,23 +568,69 @@ public final class Bench {
         Collections.sort(sorted, new Comparator<Result>() {
             public int compare(Result a, Result b) { return Double.compare(b.cost(), a.cost()); }
         });
-        say(listener, "=== ranking, o mais caro primeiro ===");
-        for (Result r : sorted) {
+        say(listener, "=== os 20 mais caros (a lista inteira esta no csv) ===");
+        for (int i = 0; i < sorted.size() && i < 20; i++) {
+            final Result r = sorted.get(i);
             say(listener, String.format(Locale.ROOT, "  %8.2f ms/tick  %-34s  vivos %d/%d",
-                    r.cost(), r.label, r.alive, r.asked));
+                    r.cost(), r.label, Integer.valueOf(r.alive), Integer.valueOf(r.asked)));
+        }
+    }
+
+    /** Uma linha por resultado, na hora: uma varredura longa nao pode depender do buffer do chat. */
+    private static void writeCsv(Result r) {
+        Writer w = null;
+        try {
+            final boolean fresh = !CSV.exists();
+            if (CSV.getParentFile() != null) CSV.getParentFile().mkdirs();
+            w = new FileWriter(CSV, true);
+            if (fresh) w.write("subject,asked,spawned,alive,empty_ms,cost_ms,cost_per_entity,spread_ms,ab_key,ab_off_ms,ab_saves_ms\n");
+            w.write(String.format(Locale.ROOT, "%s,%d,%d,%d,%.3f,%.3f,%.5f,%.3f,%s,%.3f,%.3f%n",
+                    r.label.replace(',', ' '), Integer.valueOf(r.asked), Integer.valueOf(r.took),
+                    Integer.valueOf(r.alive), Double.valueOf(r.empty), Double.valueOf(r.cost()),
+                    Double.valueOf(r.alive == 0 ? 0.0D : r.cost() / r.alive), Double.valueOf(r.spread()),
+                    r.ab ? job.abKey : "", Double.valueOf(r.ab ? r.costOff() : 0.0D),
+                    Double.valueOf(r.ab ? r.abDelta() : 0.0D)));
+        } catch (Throwable t) {
+            say(listener, "nao consegui gravar o csv: " + t);
+        } finally {
+            if (w != null) try { w.close(); } catch (Throwable t) { }
         }
     }
 
     // ---------------------------------------------------------------- utilidades
 
-    private static boolean ready(ICommandSender sender, int count) {
-        if (running()) { say(sender, "a run is already going — /spt bench stop first"); return false; }
-        if (!(sender instanceof EntityPlayer)) { say(sender, "run this as a player, not from the console"); return false; }
+    private static double median(List<Double> xs) {
+        if (xs.isEmpty()) return 0.0D;
+        final List<Double> copy = new ArrayList<Double>(xs);
+        Collections.sort(copy);
+        return copy.get(copy.size() / 2).doubleValue();
+    }
+
+    private static double max(List<Double> xs) {
+        double m = Double.NEGATIVE_INFINITY;
+        for (Double d : xs) m = Math.max(m, d.doubleValue());
+        return m;
+    }
+
+    private static double min(List<Double> xs) {
+        double m = Double.POSITIVE_INFINITY;
+        for (Double d : xs) m = Math.min(m, d.doubleValue());
+        return m;
+    }
+
+    private static boolean creative(ICommandSender sender) {
+        if (!(sender instanceof EntityPlayer)) { say(sender, "roda como jogador, nao pelo console"); return false; }
         if (!((EntityPlayer) sender).field_71075_bZ.field_75098_d) {
-            say(sender, "creative only. This spawns things, and a survival world is not a test bench.");
+            say(sender, "so no criativo. Isto spawna coisa, e mundo de survival nao e bancada de teste.");
             return false;
         }
-        if (count < 1 || count > MAX_COUNT) { say(sender, "count must be between 1 and " + MAX_COUNT); return false; }
+        return true;
+    }
+
+    private static boolean ready(ICommandSender sender, int count) {
+        if (running()) { say(sender, "ja tem uma rodada em andamento — /spt bench stop primeiro"); return false; }
+        if (!creative(sender)) return false;
+        if (count < 1 || count > MAX_COUNT) { say(sender, "a quantidade tem que estar entre 1 e " + MAX_COUNT); return false; }
         return true;
     }
 
@@ -516,9 +639,7 @@ public final class Bench {
         for (Object key : EntityList.field_75625_b.keySet()) {
             if (!(key instanceof String)) continue;
             final String name = (String) key;
-            if (filter == null || name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT))) {
-                names.add(name);
-            }
+            if (filter == null || name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT))) names.add(name);
         }
         Collections.sort(names);
         return names;
@@ -527,9 +648,7 @@ public final class Bench {
     private static void printWrapped(ICommandSender sender, List<String> names) {
         StringBuilder line = new StringBuilder();
         for (String name : names) {
-            if (line.length() > 0 && line.length() + name.length() + 2 > 90) {
-                say(sender, "  " + line); line.setLength(0);
-            }
+            if (line.length() > 0 && line.length() + name.length() + 2 > 90) { say(sender, "  " + line); line.setLength(0); }
             if (line.length() > 0) line.append(", ");
             line.append(name);
         }

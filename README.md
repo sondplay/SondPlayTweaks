@@ -7,7 +7,7 @@
 Crashes, memory leaks and decade-old lag in mods nobody maintains any more. Every patch is its
 own switch, so you take what you want and leave the rest.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.58` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.62` · `LGPL-3.0`
 
 </div>
 

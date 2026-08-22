@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.9.62
+
+Six changes to `/spt bench`, all of them for the same reason: a full sweep of Advent of Ascension is
+seven hundred subjects and over an hour of standing still, and the first version of this would have
+wasted that hour.
+
+**Results are written to `config/sondplaytweaks-bench.csv` as they complete.** The chat buffer holds
+about a hundred lines and a long sweep produces several hundred, so most of the run would have
+scrolled away before it could be read. Chat now gets progress and the twenty most expensive; the file
+gets everything.
+
+**A sweep skips subjects already in that file,** so an hour can be done in pieces. A crash at minute
+fifty used to mean starting over, which is the same as never finishing. `/spt bench fresh` archives
+the file and starts clean. A/B rows do not count as measured — otherwise a switch tested earlier
+would silently vanish from the sweep later, leaving a hole nothing reports.
+
+**The world is emptied before every baseline.** Several of these mobs summon; the minions were still
+standing when the next subject was measured, and their cost landed on that subject. Across hundreds
+of subjects that accumulates in one direction and reads as "the later entries are more expensive" —
+a conclusion about the running order rather than the mods.
+
+**Projectiles are dropped from the queue.** Six of the first twenty-five sampled were arrows and
+thrown things, which die on contact: they timed the impact rather than the entity, and one came out
+negative. Anything implementing `IProjectile` or extending `EntityThrowable` or `EntityFireball` is
+not queued.
+
+**The sample is shuffled rather than taken at a constant stride.** A stride over an alphabetical list
+is systematic, not random, and mod authors name things in families — which is exactly how those six
+projectiles arrived together. The seed is fixed so two runs of the same filter compare.
+
+**`ab` alternates.** Two identical runs measured 9.01 and 10.76 ms, so the floor here is around
+1.8 ms — which is why the same switch came out at −0.72 and +0.28 on consecutive tries. The switch is
+now flipped between every window, on/off/on/off/on/off, and the two sides averaged: alternating stops
+anything that drifts during the run from landing entirely on one side and being read as the patch
+working. `one` takes three windows and reports the median with the spread beside it, and a difference
+smaller than its own spread is now printed as inconclusive rather than as a result. `sweep` still
+takes one window per subject, because triage is separating 2 ms from 91 ms and a second window would
+double an already long run to buy precision nobody will use.
+
+A subject where nothing spawned is recorded and skipped instead of being measured for six seconds.
+
 ## 0.9.58
 
 `/spt bench mods` groups every registered entity by the prefix its mod gives it and says how long a

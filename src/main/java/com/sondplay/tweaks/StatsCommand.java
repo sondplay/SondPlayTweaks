@@ -100,6 +100,7 @@ public class StatsCommand implements ICommand {
         if ("mods".equalsIgnoreCase(sub))        { Bench.mods(sender); return; }
         if ("stop".equalsIgnoreCase(sub))        { Bench.stop(sender); return; }
         if ("clear".equalsIgnoreCase(sub))       { Bench.clear(sender); return; }
+        if ("fresh".equalsIgnoreCase(sub))       { Bench.fresh(sender); return; }
         if ("sample".equalsIgnoreCase(sub))      { Bench.sample(sender, last >= 2 ? parseCount(args[2]) : 25); return; }
         if ("sweep".equalsIgnoreCase(sub))       { if (last >= 2) Bench.sweep(sender, join(args, 2, last), count); else Bench.help(sender); return; }
         if ("block".equalsIgnoreCase(sub))       { if (last >= 2) Bench.block(sender, join(args, 2, last), count); else Bench.help(sender); return; }
