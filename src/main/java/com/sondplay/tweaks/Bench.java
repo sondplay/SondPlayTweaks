@@ -76,7 +76,7 @@ public final class Bench {
     private static final int DEFAULT_SAMPLE = 25;
     private static final int REPS_ONE       = 3;
     private static final int REPS_AB        = 3;    // tres de cada lado, alternados
-    private static final int BASELINE_EVERY = 20;   // a cada quantos assuntos o vazio e remedido
+    private static final int BASELINE_EVERY = 10;   // a cada quantos assuntos o vazio e remedido
     private static final long SHUFFLE_SEED  = 20260822L;
     private static final File CSV = new File("config/sondplaytweaks-bench.csv");
     private static final String NL = System.getProperty("line.separator");
@@ -135,22 +135,33 @@ public final class Bench {
     private static int jobsSinceBaseline;
     private static boolean baselineWasReused;
 
-    // cronometro
-    private static long tickStartNanos, windowNanos;
+    // cronometro: cada tick da janela e guardado, e a janela vale pela MEDIANA, nao pela media.
+    //
+    // O servidor salva o mundo a cada 900 ticks. Uma janela de 40 ou 60 ticks tem alguns por cento de
+    // chance de cair em cima de um autosave, e um unico tick de cem milissegundos diluido em quarenta
+    // levanta a media em dois e meio. Foi o que apareceu na primeira varredura: seis baselines do
+    // mesmo mundo plano vazio, medindo entre 1,27 e 5,47 ms. Com a media, esse fantasma entrava no
+    // custo de quem estivesse sendo medido na hora, e todo assunto abaixo de uns quatro milissegundos
+    // virava ruido - inclusive os seis que sairam negativos. A mediana ignora o pico inteiro.
+    private static long tickStartNanos;
+    private static final long[] tickSamples = new long[256];
     private static int windowTicks;
 
     static void tickStart() { tickStartNanos = System.nanoTime(); }
 
     static void tickEnd() {
         if (phase == Phase.IDLE || tickStartNanos == 0L) return;
-        windowNanos += System.nanoTime() - tickStartNanos;
-        windowTicks++;
+        final long elapsed = System.nanoTime() - tickStartNanos;
+        if (windowTicks < tickSamples.length) tickSamples[windowTicks++] = elapsed;
     }
 
-    private static void resetWindow() { windowNanos = 0L; windowTicks = 0; }
+    private static void resetWindow() { windowTicks = 0; }
 
     private static double windowMs() {
-        return windowTicks == 0 ? 0.0D : (windowNanos / (double) windowTicks) / 1.0e6D;
+        if (windowTicks == 0) return 0.0D;
+        final long[] copy = java.util.Arrays.copyOf(tickSamples, windowTicks);
+        java.util.Arrays.sort(copy);
+        return copy[copy.length / 2] / 1.0e6D;
     }
 
     static boolean running() { return phase != Phase.IDLE; }

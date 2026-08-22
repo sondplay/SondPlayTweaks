@@ -89,22 +89,31 @@ public class StatsCommand implements ICommand {
      */
     private static void benchCommand(ICommandSender sender, String[] args) {
         if (args.length < 2) { Bench.help(sender); return; }
+        final String sub = args[1];
+
+        // Os subcomandos sem contagem sao despachados ANTES de procurar um numero no fim, porque a
+        // procura consome o ultimo argumento. Foi assim que "sample 900" virou "sample" com o 900
+        // lido como contagem: a amostra ficou no padrao de 25, tres varreduras inteiras sairam
+        // cortadas nos primeiros 25 assuntos, e nada no comando disse que isso tinha acontecido.
+        if ("keys".equalsIgnoreCase(sub))   { Bench.keys(sender); return; }
+        if ("mods".equalsIgnoreCase(sub))   { Bench.mods(sender); return; }
+        if ("stop".equalsIgnoreCase(sub))   { Bench.stop(sender); return; }
+        if ("clear".equalsIgnoreCase(sub))  { Bench.clear(sender); return; }
+        if ("fresh".equalsIgnoreCase(sub))  { Bench.fresh(sender); return; }
+        if ("sample".equalsIgnoreCase(sub)) {
+            if (args.length < 3 || !isNumber(args[2])) { Bench.help(sender); return; }
+            Bench.sample(sender, parseCount(args[2]));
+            return;
+        }
+        if ("list".equalsIgnoreCase(sub))   { Bench.list(sender, args.length > 2 ? join(args, 2, args.length - 1) : null); return; }
 
         int last = args.length - 1;
         int count = 150;
         if (last > 1 && isNumber(args[last])) { count = parseCount(args[last]); last--; }
 
-        final String sub = args[1];
-        if ("list".equalsIgnoreCase(sub))        { Bench.list(sender, last >= 2 ? join(args, 2, last) : null); return; }
-        if ("keys".equalsIgnoreCase(sub))        { Bench.keys(sender); return; }
-        if ("mods".equalsIgnoreCase(sub))        { Bench.mods(sender); return; }
-        if ("stop".equalsIgnoreCase(sub))        { Bench.stop(sender); return; }
-        if ("clear".equalsIgnoreCase(sub))       { Bench.clear(sender); return; }
-        if ("fresh".equalsIgnoreCase(sub))       { Bench.fresh(sender); return; }
-        if ("sample".equalsIgnoreCase(sub))      { Bench.sample(sender, last >= 2 ? parseCount(args[2]) : 25); return; }
-        if ("sweep".equalsIgnoreCase(sub))       { if (last >= 2) Bench.sweep(sender, join(args, 2, last), count); else Bench.help(sender); return; }
-        if ("block".equalsIgnoreCase(sub))       { if (last >= 2) Bench.block(sender, join(args, 2, last), count); else Bench.help(sender); return; }
-        if ("ab".equalsIgnoreCase(sub))          { if (last >= 3) Bench.ab(sender, args[2], join(args, 3, last), count); else Bench.help(sender); return; }
+        if ("sweep".equalsIgnoreCase(sub)) { if (last >= 2) Bench.sweep(sender, join(args, 2, last), count); else Bench.help(sender); return; }
+        if ("block".equalsIgnoreCase(sub)) { if (last >= 2) Bench.block(sender, join(args, 2, last), count); else Bench.help(sender); return; }
+        if ("ab".equalsIgnoreCase(sub))    { if (last >= 3) Bench.ab(sender, args[2], join(args, 3, last), count); else Bench.help(sender); return; }
 
         Bench.one(sender, join(args, 1, last), count);
     }

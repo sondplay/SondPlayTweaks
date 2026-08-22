@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.63
+
+**A measurement window is the median of its ticks, not the mean.** The server saves the world every
+900 ticks, a window is 40 or 60, and one save tick of a hundred milliseconds diluted across forty
+lifts the mean by two and a half. Six baselines of the same empty flat world came out between 1.27
+and 5.47 ms because of it, which put a couple of milliseconds of ghost into whatever was being
+measured at the time and produced six negative results. A median ignores the spike instead of
+spreading it. The empty world is also re-measured every ten subjects rather than every twenty.
+
+**`/spt bench sample 900` set the sample to 25.** The parser takes a trailing number as the count,
+and it consumed the argument before `sample` could read it. Three full sweeps silently ran their
+first twenty-five subjects — seventy-five rows out of one thousand and ninety-seven — and nothing in
+the output said so. Subcommands that take no count are dispatched before the count is looked for now.
+
 ## 0.9.62
 
 Six changes to `/spt bench`, all of them for the same reason: a full sweep of Advent of Ascension is
