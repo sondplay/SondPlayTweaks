@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.71
+
+**A quoted entity name works.** `/spt bench "Leaf Monster" 150` answered that no such entity exists,
+because 1.7.10 hands the command through untouched and the quotes arrived as part of the name. They
+are stripped now. Quoting a name with a space in it is what everything else on a command line
+teaches, so the command should accept it rather than the person should remember not to.
+
 ## 0.9.70
 
 **A subject that crashed the last run is written off before the queue is built, not after.** The csv

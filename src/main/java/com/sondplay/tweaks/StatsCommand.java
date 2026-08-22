@@ -124,14 +124,28 @@ public class StatsCommand implements ICommand {
         return true;
     }
 
-    /** Junta args[from..to] com espaco, que e como o nome saiu do registro. */
+    /**
+     * Joins args[from..to] with a space, which is how the name came out of the registry, and drops a
+     * pair of quotes around the result.
+     *
+     * The quotes are not decoration. A name with a space in it looks like it needs them -- everything
+     * else on a command line does -- but 1.7.10 hands the command straight through, so what arrives
+     * here is a name with two extra characters in it and the answer is that no such entity exists.
+     * Stripping them costs three lines and saves that from ever being anyone's problem.
+     */
     private static String join(String[] args, int from, int to) {
         final StringBuilder sb = new StringBuilder();
         for (int i = from; i <= to && i < args.length; i++) {
             if (sb.length() > 0) sb.append(' ');
             sb.append(args[i]);
         }
-        return sb.toString();
+        String joined = sb.toString().trim();
+        while (joined.length() > 1
+                && (joined.charAt(0) == '"' || joined.charAt(0) == '\'')
+                && joined.charAt(joined.length() - 1) == joined.charAt(0)) {
+            joined = joined.substring(1, joined.length() - 1).trim();
+        }
+        return joined;
     }
 
     private static int parseCount(String raw) {
