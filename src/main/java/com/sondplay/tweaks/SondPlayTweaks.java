@@ -42,7 +42,7 @@ public class SondPlayTweaks {
 
     public static final String MODID   = "sondplaytweaks";
     public static final String NAME    = "SondPlayTweaks";
-    public static final String VERSION = "0.9.58";
+    public static final String VERSION = "0.9.59";
 
     private int tickCounter = 0;
 
@@ -87,7 +87,13 @@ public class SondPlayTweaks {
 
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
+        // O benchmark cronometra o tick de ponta a ponta. O tickTimeArray do servidor seria mais
+        // simples de ler, mas e uma janela rolante de cem ticks: medir por menos de cinco segundos
+        // nao mede nada, porque a janela nem trocou. Com START e END a medida vale a partir de um
+        // tick, e uma varredura de setecentas entidades cabe em minutos em vez de horas.
+        if (event.phase == TickEvent.Phase.START) { Bench.tickStart(); return; }
         if (event.phase != TickEvent.Phase.END) return;
+        Bench.tickEnd();
 
         // Watched separately from the summary: a dimension fill has to be reported when it finishes,
         // not on the next minute boundary.

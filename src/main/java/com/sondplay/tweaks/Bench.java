@@ -5,7 +5,6 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.World;
 
@@ -56,11 +55,30 @@ public final class Bench {
 
     private Bench() {}
 
-    private static final int BASELINE_TICKS = 100;   // 5 s parado
-    private static final int SETTLE_TICKS   = 40;    // 2 s pro assunto assentar
-    private static final int MEASURE_TICKS  = 160;   // 8 s medindo
+    private static final int BASELINE_TICKS = 40;    // 2 s parado
+    private static final int SETTLE_TICKS   = 20;    // 1 s pro assunto assentar
+    private static final int MEASURE_TICKS  = 60;    // 3 s medindo
     private static final int MAX_COUNT      = 800;
-    private static final int MAX_JOBS       = 40;
+    private static final int DEFAULT_SAMPLE = 25;    // quantas entidades distintas por sweep
+
+    /** Cronometro do tick, alimentado pelo START e pelo END do ServerTickEvent. */
+    private static long tickStartNanos;
+    private static long windowNanos;
+    private static int  windowTicks;
+
+    static void tickStart() { tickStartNanos = System.nanoTime(); }
+
+    static void tickEnd() {
+        if (phase == Phase.IDLE || tickStartNanos == 0L) return;
+        windowNanos += System.nanoTime() - tickStartNanos;
+        windowTicks++;
+    }
+
+    private static void resetWindow() { windowNanos = 0L; windowTicks = 0; }
+
+    private static double windowMs() {
+        return windowTicks == 0 ? 0.0D : (windowNanos / (double) windowTicks) / 1.0e6D;
+    }
 
     private enum Kind { ENTITY, BLOCK }
     private enum Phase { IDLE, BASELINE, SETTLE_A, MEASURE_A, SETTLE_B, MEASURE_B, NEXT }
@@ -99,6 +117,7 @@ public final class Bench {
     private static Result current;
     private static ICommandSender listener;
     private static Boolean abOriginal;
+    private static int sampleSize = DEFAULT_SAMPLE;
 
     static boolean running() { return phase != Phase.IDLE; }
 
@@ -109,6 +128,7 @@ public final class Bench {
         say(s, "/spt bench block <bloco> [n]       um bloco, em grade");
         say(s, "/spt bench sweep <filtro> [n]      todos que casam, um por vez, ranqueado");
         say(s, "/spt bench ab <chave> <entity> [n] mede com o patch ligado e desligado");
+        say(s, "/spt bench sample <n>              quantas entidades distintas por sweep (25)");
         say(s, "/spt bench mods                    quantas entidades cada mod tem, e quanto demora");
         say(s, "/spt bench list [filtro]           nomes de entidade registrados");
         say(s, "/spt bench keys                    chaves do Cfg que o modo ab aceita");
@@ -151,7 +171,7 @@ public final class Bench {
                 return b.getValue().compareTo(a.getValue());
             }
         });
-        final int secs = (BASELINE_TICKS + SETTLE_TICKS + MEASURE_TICKS) / 20;
+        final int secs = Math.max(1, (BASELINE_TICKS + SETTLE_TICKS + MEASURE_TICKS) / 20);
         say(sender, rows.size() + " prefixo(s). Um sweep custa " + secs + "s por entidade:");
         for (java.util.Map.Entry<String, Integer> e : rows) {
             final int n = e.getValue().intValue();
@@ -193,9 +213,18 @@ public final class Bench {
         }
         Collections.sort(names);
         if (names.isEmpty()) { say(sender, "nothing matches \"" + filter + "\""); return; }
-        if (names.size() > MAX_JOBS) {
-            say(sender, names.size() + " match — that is " + (names.size() * 17) + "s of measuring. Narrow the filter.");
-            return;
+
+        // Nao se mede setecentas entidades pra achar as cinco que pesam. Quando a lista passa do
+        // limite, a amostra e tirada em passo constante ao longo dela inteira - nao os primeiros N,
+        // que na ordem alfabetica seriam todos do mesmo canto do mod.
+        final int total = names.size();
+        if (total > sampleSize) {
+            final List<String> picked = new ArrayList<String>(sampleSize);
+            for (int i = 0; i < sampleSize; i++) picked.add(names.get((int) ((long) i * total / sampleSize)));
+            names.clear();
+            names.addAll(picked);
+            say(sender, "amostra de " + sampleSize + " das " + total
+                      + " — passo constante pela lista. /spt bench sample <n> muda isso.");
         }
         for (String name : names) queue.add(new Job(Kind.ENTITY, name, count, null));
         say(sender, "sweeping " + names.size() + " entities, about "
@@ -209,6 +238,11 @@ public final class Bench {
         if (!EntityList.field_75625_b.containsKey(entity)) { say(sender, "no entity named \"" + entity + "\""); return; }
         queue.add(new Job(Kind.ENTITY, entity, count, cfgKey));
         begin(sender);
+    }
+
+    static void sample(ICommandSender sender, int n) {
+        sampleSize = Math.max(1, Math.min(400, n));
+        say(sender, "sweeps agora testam ate " + sampleSize + " entidades distintas");
     }
 
     static void stop(ICommandSender sender) {
@@ -228,35 +262,39 @@ public final class Bench {
 
         switch (phase) {
             case BASELINE:
-                current.empty = meanTickMs();
+                current.empty = windowMs();
                 put();
                 current.alive = countAlive();
+                resetWindow();
                 phase = Phase.SETTLE_A;
                 ticksLeft = SETTLE_TICKS;
                 break;
 
             case SETTLE_A:
+                resetWindow();
                 phase = Phase.MEASURE_A;
                 ticksLeft = MEASURE_TICKS;
                 break;
 
             case MEASURE_A:
-                current.withIt = meanTickMs();
+                current.withIt = windowMs();
                 current.alive = countAlive();
                 if (job.abKey == null) { finish(); break; }
                 current.ab = true;
                 flipAb(false);                       // agora com o patch DESLIGADO
+                resetWindow();
                 phase = Phase.SETTLE_B;
                 ticksLeft = SETTLE_TICKS;
                 break;
 
             case SETTLE_B:
+                resetWindow();
                 phase = Phase.MEASURE_B;
                 ticksLeft = MEASURE_TICKS;
                 break;
 
             case MEASURE_B:
-                current.withItOff = meanTickMs();
+                current.withItOff = windowMs();
                 restoreAb();
                 finish();
                 break;
@@ -286,6 +324,7 @@ public final class Bench {
         current.label = job.name + " x" + job.count + (job.abKey == null ? "" : "  [" + job.abKey + "]");
         current.asked = job.count;
         if (job.abKey != null) flipAb(true);          // primeira medida com o patch LIGADO
+        resetWindow();
         phase = Phase.BASELINE;
         ticksLeft = BASELINE_TICKS;
         say(listener, "» " + current.label);
@@ -298,21 +337,6 @@ public final class Bench {
     }
 
     // ---------------------------------------------------------------- medida
-
-    /**
-     * The mean of the server's hundred most recent tick times. Same source /spark tps reads, on
-     * purpose: a number nobody can cross-check is a number nobody should trust.
-     */
-    private static double meanTickMs() {
-        final MinecraftServer server = MinecraftServer.func_71276_C();
-        if (server == null || server.field_71311_j == null) return 0.0D;
-        long total = 0L; int n = 0;
-        for (long nanos : server.field_71311_j) {
-            if (nanos <= 0L) continue;
-            total += nanos; n++;
-        }
-        return n == 0 ? 0.0D : (total / (double) n) / 1.0e6D;
-    }
 
     private static int countAlive() {
         if (job.kind == Kind.BLOCK) return placed.size();
