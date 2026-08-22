@@ -131,6 +131,7 @@ public final class Bench {
     private static ICommandSender listener;
     private static Boolean abOriginal;
     private static int sampleSize = DEFAULT_SAMPLE;
+    private static Boolean spawningWas;
     private static double lastBaseline;
     private static int jobsSinceBaseline;
     private static boolean baselineWasReused;
@@ -301,6 +302,7 @@ public final class Bench {
     static void stop(ICommandSender sender) {
         if (!running()) { say(sender, "nada rodando"); return; }
         restoreAb();
+        releaseMobSpawning();
         cleanup();
         queue.clear();
         phase = Phase.IDLE;
@@ -380,6 +382,7 @@ public final class Bench {
         while (true) {
             if (queue.isEmpty()) {
                 if (results.size() > 1) reportTable();
+                releaseMobSpawning();
                 say(listener, "pronto — " + results.size() + " resultado(s) em " + CSV.getPath());
                 results.clear();
                 phase = Phase.IDLE;
@@ -428,6 +431,7 @@ public final class Bench {
     private static void begin(ICommandSender sender) {
         listener = sender;
         results.clear();
+        holdMobSpawning(sender);
         doneJobs = 0;
         totalJobs = queue.size();
         lastBaseline = 0.0D;
@@ -508,6 +512,45 @@ public final class Bench {
      * as "the later entries are more expensive" — a conclusion about the running order, not the mods.
      * Items dropped on death do the same thing more quietly.
      */
+    /**
+     * Turns natural spawning off for the length of a run, and puts it back exactly as it was.
+     *
+     * Two reasons, and the second one is worse than the first. Anything that wanders in during the
+     * six seconds of a subject is counted as part of that subject: the world is emptied before the
+     * baseline, so whatever arrived after it is pure addition to the number. And on 22/08/26 a
+     * Superheroes villain spawned into the middle of a run, walked into one of the boats being
+     * measured, and cast it to EntityLivingBase -- the server went down mid-sweep and took the
+     * remaining subjects with it. That crash has its own patch now, but the run should not have had
+     * a stranger in it to begin with.
+     *
+     * The previous value is remembered and restored, including when the run is aborted, so a world
+     * that had spawning on gets it back.
+     */
+    private static void holdMobSpawning(ICommandSender sender) {
+        if (!(sender instanceof EntityPlayer)) return;
+        try {
+            final net.minecraft.world.GameRules rules =
+                    ((EntityPlayer) sender).func_130014_f_().func_82736_K();
+            spawningWas = Boolean.valueOf(rules.func_82766_b("doMobSpawning"));
+            if (spawningWas.booleanValue()) {
+                rules.func_82764_b("doMobSpawning", "false");
+                say(sender, "doMobSpawning desligado enquanto mede; volta ao normal no fim");
+            }
+        } catch (Throwable t) {
+            spawningWas = null;
+            say(sender, "nao consegui desligar o doMobSpawning: " + t);
+        }
+    }
+
+    private static void releaseMobSpawning() {
+        if (spawningWas == null || !(listener instanceof EntityPlayer)) { spawningWas = null; return; }
+        try {
+            ((EntityPlayer) listener).func_130014_f_().func_82736_K()
+                    .func_82764_b("doMobSpawning", spawningWas.toString());
+        } catch (Throwable t) { }
+        spawningWas = null;
+    }
+
     private static void sweepWorldClean() {
         if (!(listener instanceof EntityPlayer)) return;
         final World world = ((EntityPlayer) listener).func_130014_f_();

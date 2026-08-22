@@ -65,6 +65,12 @@ public class LateMixins implements ILateMixinLoader {
         if (has(loadedMods, "sus")) {
             mixins.add("MixinWakandaMap");
             mixins.add("MixinWakandaNativeSkin");
+            mixins.add("MixinShsCatwomanCollide");
+            mixins.add("MixinShsJokerCollide");
+            mixins.add("MixinShsLokiCollide");
+            mixins.add("MixinShsProfessorZoomCollide");
+            mixins.add("MixinShsScarecrowCollide");
+            mixins.add("MixinShsFrozoCollide");
         }
         if (oreSpawn) {
             mixins.add("MixinOreSpawnBossHead");

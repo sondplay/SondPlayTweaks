@@ -184,6 +184,19 @@ public final class Cfg {
     public static boolean etfuturumShulkerBulletGuard = true;
 
     /**
+     * Six Superheroes Unlimited villains cast whatever collided with them, without asking what it
+     * is. Catwoman, the Joker, Loki, Professor Zoom and the Scarecrow reach for EntityLivingBase;
+     * Frozo reaches for EntityPlayer, so for her even another mob is enough. It only fires while the
+     * mob is mid-swing, which is why it can sit there for years: something inanimate has to touch her
+     * at that exact moment. On 22/08/26 it was an Et Futurum boat and the server went down inside the
+     * entity tick. A minecart, an arrow, an item frame or a falling block does the same.
+     *
+     * With this on, a swing that lands on something which cannot take mob damage simply does not try
+     * to damage it. The push, the animation and every branch against a real target are untouched.
+     */
+    public static boolean superheroesCollideCastGuard = true;
+
+    /**
      * Lets an Et Futurum lantern stand on an Extra Utilities wall. Those walls are ForgeMultipart
      * microblocks, not blocks, so none of the lantern tests recognise them. See
      * MixinLanternOnMultipartWall.
@@ -461,6 +474,10 @@ public final class Cfg {
           + "#                       and every modded tree are invisible to it. Reads logWood from\n"
           + "#                       the ore dictionary instead. Only adds; never removes.\n"
           + "#                       cannot affect\n"
+          + "# superheroesCollideCastGuard  Catwoman, the Joker, Loki, Professor Zoom, the Scarecrow\n"
+          + "#                       and Frozo cast whatever collided with them without asking what\n"
+          + "#                       it is. Only while mid-swing, which is why it can sit there for\n"
+          + "#                       years: a boat took the server down on 22/08/26.\n"
           + "# wakandaBiomeFix       lets the Superheroes Unlimited Wakanda map work in every jungle.\n"
           + "#                       The mod compares the biome by identity against one vanilla\n"
           + "#                       jungle, so JungleHills, JungleEdge and every modded jungle\n"
@@ -528,6 +545,7 @@ public final class Cfg {
         persistedProbe       = bool(p, "persistedProbe", persistedProbe);
         eplusClientPacketFix = bool(p, "eplusClientPacketFix", eplusClientPacketFix);
         etfuturumShulkerBulletGuard = bool(p, "etfuturumShulkerBulletGuard", etfuturumShulkerBulletGuard);
+        superheroesCollideCastGuard = bool(p, "superheroesCollideCastGuard", superheroesCollideCastGuard);
         lanternOnModdedWalls = bool(p, "lanternOnModdedWalls", lanternOnModdedWalls);
         beaverRealWoodType   = bool(p, "beaverRealWoodType", beaverRealWoodType);
         flowerPotAzalea      = bool(p, "flowerPotAzalea", flowerPotAzalea);
@@ -621,6 +639,7 @@ public final class Cfg {
             w.write("persistedProbe=" + persistedProbe + "\n");
             w.write("eplusClientPacketFix=" + eplusClientPacketFix + "\n");
             w.write("etfuturumShulkerBulletGuard=" + etfuturumShulkerBulletGuard + "\n");
+            w.write("superheroesCollideCastGuard=" + superheroesCollideCastGuard + "\n");
             w.write("lanternOnModdedWalls=" + lanternOnModdedWalls + "\n");
             w.write("beaverRealWoodType=" + beaverRealWoodType + "\n");
             w.write("flowerPotAzalea=" + flowerPotAzalea + "\n");

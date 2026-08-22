@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.9.64
+
+**Six Superheroes Unlimited villains stop taking the world down when something that is not alive
+walks into them.** `collideWithEntity` receives an `Entity` — any entity, that is the vanilla
+signature — and Catwoman, the Joker, Loki, Professor Zoom and the Scarecrow cast it to
+`EntityLivingBase` without asking. Frozo casts it to `EntityPlayer`, so for her another mob is
+enough. The first half of the same method does ask, with `instanceof`, so this is one missing test
+rather than a misunderstanding.
+
+It only fires while the mob is mid-swing, which is why it can sit there for years: something
+inanimate has to touch her at that exact moment. On 22/08/26 that was an Et Futurum boat, and the
+server went down inside the entity tick. A minecart, an arrow, an item frame or a falling block does
+it just as well.
+
+Cancelling the method for everything that is not alive would also cancel the two things after it
+that work today — the swing packet, and the super call that hands the collision to vanilla and
+physically pushes the other entity. So the branch is not removed; the question it asks is answered.
+Frozo reads the switch twice and only the second read guards the bad cast, so hers is taken by
+ordinal and the branch that damages whatever touched her is left exactly as it is.
+
+**A bench run holds `doMobSpawning` off and puts it back.** Anything that wandered in during the six
+seconds of a subject was counted as part of that subject — the world is emptied before the baseline,
+so whatever arrived after it was pure addition. It is also how the crash above got into a sweep: a
+villain spawned into the middle of a run, walked into one of the boats being measured, and took the
+remaining subjects down with it.
+
 ## 0.9.63
 
 **A measurement window is the median of its ticks, not the mean.** The server saves the world every
