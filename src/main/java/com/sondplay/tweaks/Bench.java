@@ -128,6 +128,7 @@ public final class Bench {
         say(s, "/spt bench block <bloco> [n]       um bloco, em grade");
         say(s, "/spt bench sweep <filtro> [n]      todos que casam, um por vez, ranqueado");
         say(s, "/spt bench ab <chave> <entity> [n] mede com o patch ligado e desligado");
+        say(s, "/spt bench clear                  mata tudo que nao e jogador, antes de medir");
         say(s, "/spt bench sample <n>              quantas entidades distintas por sweep (25)");
         say(s, "/spt bench mods                    quantas entidades cada mod tem, e quanto demora");
         say(s, "/spt bench list [filtro]           nomes de entidade registrados");
@@ -245,6 +246,32 @@ public final class Bench {
         say(sender, "sweeps agora testam ate " + sampleSize + " entidades distintas");
     }
 
+    /**
+     * Kills every entity in the world that is not a player, and says how many.
+     *
+     * A measurement is only as clean as what is already standing there. A flat world made for
+     * testing collects things fast — a couple of hundred cows from one bone meal accident, the
+     * previous run's leftovers if it was aborted the hard way — and each of them is in the baseline
+     * AND in the measurement, which makes small differences disappear into the noise.
+     *
+     * peaceful and back is the vanilla way to do this and it only clears hostiles. This clears
+     * everything that is not a player, which is what a bench actually wants.
+     */
+    static void clear(ICommandSender sender) {
+        if (!(sender instanceof EntityPlayer)) { say(sender, "run this as a player"); return; }
+        if (!((EntityPlayer) sender).field_71075_bZ.field_75098_d) {
+            say(sender, "creative only — this kills everything that is not a player");
+            return;
+        }
+        final World world = ((EntityPlayer) sender).func_130014_f_();
+        final List<Entity> doomed = new ArrayList<Entity>();
+        for (Object o : world.field_147482_g) {
+            if (o instanceof Entity && !(o instanceof EntityPlayer)) doomed.add((Entity) o);
+        }
+        for (Entity e : doomed) if (!e.field_70128_L) e.func_70106_y();
+        say(sender, doomed.size() + " entidade(s) removida(s) — o mundo esta limpo pra medir");
+    }
+
     static void stop(ICommandSender sender) {
         if (!running()) { say(sender, "nothing running"); return; }
         restoreAb();
@@ -263,6 +290,7 @@ public final class Bench {
         switch (phase) {
             case BASELINE:
                 current.empty = windowMs();
+                warnIfCrowded();
                 put();
                 current.alive = countAlive();
                 resetWindow();
@@ -337,6 +365,18 @@ public final class Bench {
     }
 
     // ---------------------------------------------------------------- medida
+
+    /** Um mundo com bicho de sobra mede o bicho de sobra junto, e some com a diferenca no ruido. */
+    private static void warnIfCrowded() {
+        if (!(listener instanceof EntityPlayer)) return;
+        int others = 0;
+        for (Object o : ((EntityPlayer) listener).func_130014_f_().field_147482_g) {
+            if (o instanceof Entity && !(o instanceof EntityPlayer)) others++;
+        }
+        if (others > 20) {
+            say(listener, "  ⚠ " + others + " entidades ja estavam no mundo — /spt bench clear antes de medir");
+        }
+    }
 
     private static int countAlive() {
         if (job.kind == Kind.BLOCK) return placed.size();
