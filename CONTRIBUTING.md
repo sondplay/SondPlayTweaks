@@ -212,3 +212,23 @@ rather than fetched. Moving to [RetroFuturaGradle](https://github.com/GTNewHoriz
 would fix that and generate a proper refmap, at the cost of pulling down all of Minecraft and MCP.
 
 ---
+
+---
+
+## A patch that points at nothing says nothing
+
+Both mixin configs set `injectors.defaultRequire` to `0`, and that is deliberate: a mod that is
+present but a different version than a patch was written against should lose that one patch and log
+it, rather than take the game down. Anyone can drop this into a pack that way.
+
+The price is that an injector aimed at a method or a call site which no longer exists **does nothing
+at all, quietly**, and from the outside looks exactly like a patch that is working. The log cannot
+tell you. A counter only helps for the patches that have one.
+
+`tools/audit-injection-points.py` runs on every build and reads the jars in `MODS` to check, per
+injector, that the target class exists, that the method named in `method=` is declared on it, and
+that the call site, field or literal named in `@At(target=)` or `@Constant` is present inside that
+method. Mods you do not have are skipped, because patching a mod you do not have is the normal case.
+
+It never aborts the build. It informs a decision; it does not make one.
+

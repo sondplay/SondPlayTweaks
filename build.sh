@@ -134,6 +134,12 @@ javac -encoding UTF-8 -source 8 -target 8 -nowarn -proc:none \
       -cp "$DEOBF;$FORGE;$LOG4J;$NETTY;$MIXIN;$ORESPAWN;$AOA;$XU;$FMP;$CCL;$GTNHLIB" -d OUT @.sources
 rm -f .sources
 
+echo "== conferindo os alvos =="
+# Um injector mirando algo que nao existe mais nao falha: defaultRequire e 0 de proposito, entao
+# ele simplesmente nao acontece, em silencio, e parece identico a um patch que funciona. Isto le os
+# jars instalados e diz quais nao resolvem mais. Informa, nao decide - por isso nunca aborta.
+MODS="$MODS" python tools/audit-injection-points.py 2>/dev/null || true
+
 echo "== empacotando =="
 cp -r "$RES"/. OUT/
 rm -f "$OUTJAR"
