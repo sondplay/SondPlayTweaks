@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.65
+
+**A subject that crashes the game is written off and stepped over on the next run.** Some entity
+types cannot be created from their name alone — vanilla's own `FallingSand` built with no NBT keeps a
+null block and throws on its first tick, inside `World.updateEntities`, where nothing in this code
+could catch it. `/summon FallingSand` does the same in an unmodded 1.7.10.
+
+Guessing which of eleven hundred registered names behave that way is not something a list can be
+trusted to do; most of them belong to mods nobody here has read. So the run records the subject it is
+about to touch, and if that record is still there when the next run starts, that subject took the
+game down: it goes into the csv as skipped, and the resume passes over it like any finished row. One
+crash costs one restart and never costs the same subject twice.
+
+`EntityFallingBlock` and `EntityHanging` are also filtered up front, the same way projectiles are —
+both shapes are born without the field their own tick reads, and both have modded subclasses.
+
 ## 0.9.64
 
 **Six Superheroes Unlimited villains stop taking the world down when something that is not alive

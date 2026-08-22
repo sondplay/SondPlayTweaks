@@ -81,6 +81,22 @@ public final class Bench {
     private static final File CSV = new File("config/sondplaytweaks-bench.csv");
     private static final String NL = System.getProperty("line.separator");
 
+    /**
+     * Holds the name of the subject currently being spawned, so a crash names its own cause.
+     *
+     * Some entity types cannot be created from their name alone. Vanilla's own FallingSand is one:
+     * built with no NBT its block stays null and the first tick throws inside World.updateEntities,
+     * which is a server crash, not an exception this code could catch. /summon FallingSand does the
+     * same thing in an unmodded 1.7.10, so it is not something a mod did.
+     *
+     * Guessing which of eleven hundred registered names behave like that is not something a list can
+     * be trusted to do -- most of them belong to mods nobody here has read. So instead of predicting
+     * it, the run records what it is about to touch. If the file is still there when the next run
+     * starts, that subject took the game down: it is written into the csv as skipped, and from then
+     * on the resume passes over it like any other finished row.
+     */
+    private static final File CRASH_MARK = new File("config/sondplaytweaks-bench.current");
+
     /** Segundos por assunto numa varredura, contando que so um vazio em BASELINE_EVERY e remedido. */
     private static int secsPerSubject() {
         final int perBatch = BASELINE_TICKS + BASELINE_EVERY * (SETTLE_TICKS + MEASURE_TICKS);
@@ -284,7 +300,7 @@ public final class Bench {
             Collections.sort(names);
             say(sender, "amostra embaralhada de " + sampleSize + " das " + total);
         }
-        if (beforeFilter != total) say(sender, (beforeFilter - total) + " projetil(eis) fora da fila");
+        if (beforeFilter != total) say(sender, (beforeFilter - total) + " que nao medem nada fora da fila (projetil, bloco caindo, quadro)");
 
         repsForPlain = 1;
         for (String name : names) queue.add(new Job(Kind.ENTITY, name, count, null));
@@ -302,6 +318,7 @@ public final class Bench {
     static void stop(ICommandSender sender) {
         if (!running()) { say(sender, "nada rodando"); return; }
         restoreAb();
+        clearPending();
         releaseMobSpawning();
         cleanup();
         queue.clear();
@@ -338,6 +355,7 @@ public final class Bench {
                     if (job.abKey != null) { abStateOn = !abStateOn; flipAb(abStateOn); }
                     goSettle();
                 } else {
+                    clearPending();
                     restoreAb();
                     cleanup();
                     results.add(current);
@@ -352,7 +370,48 @@ public final class Bench {
         }
     }
 
+    private static void clearPending() {
+        if (CRASH_MARK.isFile()) CRASH_MARK.delete();
+    }
+
+    private static void markPending(String name) {
+        Writer w = null;
+        try {
+            if (CRASH_MARK.getParentFile() != null) CRASH_MARK.getParentFile().mkdirs();
+            w = new FileWriter(CRASH_MARK, false);
+            w.write(name);
+        } catch (Throwable t) {
+        } finally {
+            if (w != null) try { w.close(); } catch (Throwable t) { }
+        }
+    }
+
+    /** Whatever the last run was holding when it died, written off so the resume steps over it. */
+    private static void buryLastCrash(ICommandSender sender) {
+        if (!CRASH_MARK.isFile()) return;
+        String name = null;
+        java.io.BufferedReader r = null;
+        try {
+            r = new java.io.BufferedReader(new java.io.FileReader(CRASH_MARK));
+            name = r.readLine();
+        } catch (Throwable t) {
+        } finally {
+            if (r != null) try { r.close(); } catch (Throwable t) { }
+        }
+        clearPending();
+        if (name == null || name.trim().isEmpty()) return;
+
+        final Result dead = new Result();
+        dead.label = name.trim() + " x0";
+        dead.note = "derrubou o jogo na rodada passada - pulado daqui pra frente";
+        job = null;
+        baselineWasReused = false;
+        writeCsv(dead);
+        say(sender, "\"" + name.trim() + "\" derrubou a rodada passada; anotado no csv e fora da fila");
+    }
+
     private static void recordSkip() {
+        clearPending();
         current.note = "nenhum nasceu - o mod recusou o spawn";
         results.add(current);
         writeCsv(current);
@@ -382,6 +441,7 @@ public final class Bench {
         while (true) {
             if (queue.isEmpty()) {
                 if (results.size() > 1) reportTable();
+                clearPending();
                 releaseMobSpawning();
                 say(listener, "pronto — " + results.size() + " resultado(s) em " + CSV.getPath());
                 results.clear();
@@ -431,6 +491,7 @@ public final class Bench {
     private static void begin(ICommandSender sender) {
         listener = sender;
         results.clear();
+        buryLastCrash(sender);
         holdMobSpawning(sender);
         doneJobs = 0;
         totalJobs = queue.size();
@@ -447,6 +508,7 @@ public final class Bench {
 
     private static void put() {
         if (!(listener instanceof EntityPlayer)) return;
+        markPending(job.name);
         final EntityPlayer player = (EntityPlayer) listener;
         final World world = player.func_130014_f_();
         if (job.kind == Kind.ENTITY) putEntities(player, world); else putBlocks(player, world);
@@ -614,7 +676,13 @@ public final class Bench {
             final boolean projectile = probe instanceof IProjectile
                     || probe instanceof net.minecraft.entity.projectile.EntityThrowable
                     || probe instanceof net.minecraft.entity.projectile.EntityFireball;
-            if (probe != null && !projectile) keep.add(name);
+            // Estas duas nascem sem o campo que o proprio tick delas le: o bloco de um FallingSand e
+            // a direcao de um quadro. Sao formas do vanilla, entao valem tambem para as versoes que
+            // os mods fazem em cima delas -- e o crash acontece dentro do World.updateEntities, onde
+            // nao ha nada que este codigo possa pegar.
+            final boolean bornIncomplete = probe instanceof net.minecraft.entity.item.EntityFallingBlock
+                    || probe instanceof net.minecraft.entity.EntityHanging;
+            if (probe != null && !projectile && !bornIncomplete) keep.add(name);
             if (probe != null) probe.func_70106_y();
         }
         names.clear();
