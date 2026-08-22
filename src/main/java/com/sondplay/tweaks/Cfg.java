@@ -625,6 +625,7 @@ public final class Cfg {
             w.write("beaverRealWoodType=" + beaverRealWoodType + "\n");
             w.write("flowerPotAzalea=" + flowerPotAzalea + "\n");
             w.write("caveVineAttempts=" + caveVineAttempts + "\n");
+            w.write("cherryBiomeTypesAdd=" + cherryBiomeTypesAdd + "\n");
             w.write("\n");
             w.write("orespawnAltarRarity=" + orespawnAltarRarity + "\n");
             w.write("orespawnOreTreeRarity=" + orespawnOreTreeRarity + "\n");

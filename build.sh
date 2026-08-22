@@ -16,7 +16,7 @@ cd "$(dirname "$0")"
 
 # Manter em sincronia com SondPlayTweaks.VERSION (o script confere abaixo).
 MCVER='1.7.10'
-VERSION='0.9.52'
+VERSION='0.9.53'
 
 # ORDEM DO CLASSPATH IMPORTA.
 #
@@ -133,6 +133,12 @@ find "$SRC" -name '*.java' > .sources
 javac -encoding UTF-8 -source 8 -target 8 -nowarn -proc:none \
       -cp "$DEOBF;$FORGE;$LOG4J;$NETTY;$MIXIN;$ORESPAWN;$AOA;$XU;$FMP;$CCL;$GTNHLIB" -d OUT @.sources
 rm -f .sources
+
+echo "== conferindo a config =="
+# Cfg reescreve o arquivo inteiro no load, entao chave lida e nao gravada e APAGADA na primeira vez
+# que o jogo sobe - em silencio, e igual a um ajuste que nunca foi feito. Isto aborta, porque nao ha
+# falso positivo possivel: reader sem writer e sempre defeito.
+python tools/audit-config-roundtrip.py || exit 1
 
 echo "== conferindo os alvos =="
 # Um injector mirando algo que nao existe mais nao falha: defaultRequire e 0 de proposito, entao

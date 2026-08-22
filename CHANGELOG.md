@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.53
+
+**`cherryBiomeTypesAdd` was read but never written, so the config erased it on every load.** Cfg
+rewrites the whole file when it loads; a key with a reader and no writer therefore disappears the
+first time the game starts and falls back to the compiled default from then on — silently, looking
+exactly like a setting nobody changed. The owner's choice of biome types was wiped that way.
+
+This is the second time. Up to 0.9.12 the save routine wrote nine of seventeen keys and eight
+settings evaporated on every boot; the header of the generated config still explains it. So the
+check is now part of the build and it aborts: `tools/audit-config-roundtrip.py` compares every key
+read against every key written, and a reader without a writer is always a defect, never a false
+positive.
+
 ## 0.9.52
 
 **Corrects the condition 0.9.51 hashed on.** It reused NEI's own `ItemStack.isItemStackDamageable`,
