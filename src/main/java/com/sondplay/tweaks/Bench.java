@@ -109,6 +109,7 @@ public final class Bench {
         say(s, "/spt bench block <bloco> [n]       um bloco, em grade");
         say(s, "/spt bench sweep <filtro> [n]      todos que casam, um por vez, ranqueado");
         say(s, "/spt bench ab <chave> <entity> [n] mede com o patch ligado e desligado");
+        say(s, "/spt bench mods                    quantas entidades cada mod tem, e quanto demora");
         say(s, "/spt bench list [filtro]           nomes de entidade registrados");
         say(s, "/spt bench keys                    chaves do Cfg que o modo ab aceita");
         say(s, "/spt bench stop");
@@ -128,6 +129,36 @@ public final class Bench {
         Collections.sort(names);
         say(sender, names.size() + " switch(es) the ab mode can flip:");
         printWrapped(sender, names);
+    }
+
+    /**
+     * Registered entities grouped by the prefix their mod gives them, with how long a sweep of each
+     * would take. Asked before committing, because a sweep is fifteen seconds per entity and some
+     * mods register two hundred of them — that is an hour of standing still, decided by accident.
+     */
+    static void mods(ICommandSender sender) {
+        final java.util.Map<String, Integer> byPrefix = new java.util.TreeMap<String, Integer>();
+        for (String name : matching(null)) {
+            final int dot = name.indexOf('.');
+            final String prefix = dot > 0 ? name.substring(0, dot) : "(sem prefixo)";
+            final Integer had = byPrefix.get(prefix);
+            byPrefix.put(prefix, Integer.valueOf(had == null ? 1 : had.intValue() + 1));
+        }
+        final List<java.util.Map.Entry<String, Integer>> rows =
+                new ArrayList<java.util.Map.Entry<String, Integer>>(byPrefix.entrySet());
+        Collections.sort(rows, new Comparator<java.util.Map.Entry<String, Integer>>() {
+            public int compare(java.util.Map.Entry<String, Integer> a, java.util.Map.Entry<String, Integer> b) {
+                return b.getValue().compareTo(a.getValue());
+            }
+        });
+        final int secs = (BASELINE_TICKS + SETTLE_TICKS + MEASURE_TICKS) / 20;
+        say(sender, rows.size() + " prefixo(s). Um sweep custa " + secs + "s por entidade:");
+        for (java.util.Map.Entry<String, Integer> e : rows) {
+            final int n = e.getValue().intValue();
+            say(sender, String.format(Locale.ROOT, "  %-22s %4d entidades   sweep = %d min",
+                    e.getKey(), Integer.valueOf(n), Integer.valueOf(Math.max(1, n * secs / 60))));
+        }
+        say(sender, "depois: /spt bench sweep <prefixo> [n]   — aceita varios separados por virgula");
     }
 
     static void one(ICommandSender sender, String entity, int count) {
@@ -152,7 +183,15 @@ public final class Bench {
 
     static void sweep(ICommandSender sender, String filter, int count) {
         if (!ready(sender, count)) return;
-        final List<String> names = matching(filter);
+        // Virgula separa varios filtros, pra nao ter que rodar um sweep por mod e ficar de baba-ovo
+        // do prompt: "sweep twilight,erebus,sus" enfileira os tres de uma vez.
+        final List<String> names = new ArrayList<String>();
+        for (String piece : filter.split(",")) {
+            final String trimmed = piece.trim();
+            if (trimmed.isEmpty()) continue;
+            for (String n : matching(trimmed)) if (!names.contains(n)) names.add(n);
+        }
+        Collections.sort(names);
         if (names.isEmpty()) { say(sender, "nothing matches \"" + filter + "\""); return; }
         if (names.size() > MAX_JOBS) {
             say(sender, names.size() + " match — that is " + (names.size() * 17) + "s of measuring. Narrow the filter.");

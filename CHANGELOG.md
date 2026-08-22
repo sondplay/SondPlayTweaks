@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.58
+
+`/spt bench mods` groups every registered entity by the prefix its mod gives it and says how long a
+sweep of each would take. A sweep is fifteen seconds per entity and some mods register two hundred
+of them; that is an hour of standing still, and it should be a decision rather than an accident.
+
+`sweep` also takes several filters at once now, comma separated, so a whole night of measuring is
+one command instead of one per mod.
+
 ## 0.9.57
 
 **`/spt bench`.** A spark profile of a live world tells you what was expensive where you happened to
