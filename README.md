@@ -2,12 +2,10 @@
 
 # SondPlayTweaks
 
-**TPS and FPS fixes for Minecraft 1.7.10 — crashes, memory leaks and decade-old lag in mods
-nobody maintains any more.**
+**TPS and FPS fixes for Minecraft 1.7.10.**
 
-Milliseconds back on the server tick, allocations off the client thread, and the freezes and
-crashes that no config option ever solved. Every patch is traced through the mod's own bytecode
-before a line is written, targets that mod's classes by name, and can be switched off on its own.
+Crashes, memory leaks and decade-old lag in mods nobody maintains any more. Every patch is its
+own switch, so you take what you want and leave the rest.
 
 `Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.55` · `LGPL-3.0`
 
@@ -15,36 +13,18 @@ before a line is written, targets that mod's classes by name, and can be switche
 
 ---
 
-## What it costs, and what it gives back
+## What it fixes
 
-Measured on a 20-minute spark profile of a deliberately overloaded world — hundreds of OreSpawn
-bosses fighting — with the server thread at **75.96 ms/tick** against a 50 ms budget.
-
-| | |
-|---|---|
-| **TPS** | 12.98 ms/tick returned by giving OreSpawn's entities the path recompute cooldown vanilla has always had. Boss heads and worms stopped scanning a 64-block box every tick. 36 Advent of Ascension mobs stopped walking every chunk in a box to find nearby players, and five creepers stopped running a 41×21×41 crowd scan after their spawn had already been rejected. |
-| **FPS** | Over 35 million cancelled event dispatches per minute removed from the frame, and the listeners behind them dropped out of the dispatch array entirely. A boss bar that rebuilt 45 texture paths every frame, and a HUD that allocated two objects per frame to read one boolean, both stopped. |
-| **Memory** | The NEI repair cache that allocated about 23 million `ItemStack`s on a client thread — 2.37 billion `HashMap` comparisons — and took memory to 99% within two minutes of loading an empty world. |
-| **Crashes** | Five with no config workaround, listed below. |
-| **Correctness** | Morphs and hats that were deleted on every save, 100 Lucky Block drops that never loaded, and trees that arrived cut in half. |
-
-Every one of those is a separate switch. Nothing here is all-or-nothing.
-
----
-
-## Highlights
-
-**The OreSpawn tree lag, fixed.** Its four leaf classes run a 5×5×5 Manhattan search on every
+**The OreSpawn tree lag.** Its four leaf classes run a 5×5×5 Manhattan search on every
 random tick, with none of vanilla's "needs checking" bit — which is why its dimensions crawl and
 its trees fall apart on their own. Every leaf-decay mod misses it, including the one most packs
 ship: `noleafdecay-1.0fork1` uses `@Overwrite` on `BlockLeaves`, and a subclass that overrides the
 method escapes a superclass overwrite. This targets the four classes directly.
 
-**The NEI memory leak, fixed.** Memory to 99% within two minutes of loading a world — an empty
-world, standing still — then a freeze, then the same on the next world. NEI's anvil repair cache
-walks its item list against itself, roughly 15,000 × 15,000, deep-copying NBT for each pair:
-**about 23 million `ItemStack`s**, allocated on a client-side thread where a normal server profile
-cannot see them. Costs the repair tab in the NEI panel, nothing else.
+**The NEI memory leak.** Memory to 99% within two minutes of loading a world — an empty world,
+standing still — then a freeze, then the same on the next world. NEI's anvil repair cache walks its
+item list against itself, deep-copying NBT for every pair, on a thread where a normal profile cannot
+see it.
 
 **Morphs and hats stop disappearing.** Advent of Ascension rebuilt the shared
 `ForgeData/PlayerPersisted` tag from its own keys and wrote it back over the top — deleting Morph's
@@ -55,9 +35,11 @@ drop naming an unregistered block, ExtrabiomesXL water plants above metadata 15,
 citizen with an unexpected villager profession, and Enchanting Plus dropping the connection on any
 server reply.
 
-**12.98 ms/tick** returned to the server by giving OreSpawn's entities the path recompute cooldown
-and failure backoff vanilla has had since forever, measured across three classes on a 20-minute
-spark profile.
+**Mobs that stopped searching every tick.** OreSpawn's entities never had the path recompute
+cooldown vanilla has always had, its boss heads walked a 64-block box looking for their own parent,
+and its worms scanned for a target twenty times a second. Thirty-six Advent of Ascension mobs walked
+every chunk in a box to find nearby players, and five of its creepers ran a crowd scan after the
+spawn had already been rejected.
 
 ---
 
