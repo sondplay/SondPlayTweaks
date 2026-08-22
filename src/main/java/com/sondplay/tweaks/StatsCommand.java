@@ -34,7 +34,7 @@ public class StatsCommand implements ICommand {
     /** getCommandUsage */
     @Override
     public String func_71518_a(ICommandSender sender) {
-        return "/spt [reset|cherry|leaves] — counters, where cherry trees generate, or every leaf block by registry name";
+        return "/spt [reset|cherry|leaves|nei] — counters, cherry biomes, leaf blocks, or what makes NEI's repair cache expensive";
     }
 
     /** getCommandAliases */
@@ -46,6 +46,10 @@ public class StatsCommand implements ICommand {
     /** processCommand */
     @Override
     public void func_71515_b(ICommandSender sender, String[] args) {
+        if (args.length > 0 && "nei".equalsIgnoreCase(args[0])) {
+            neiRepairCost(sender);
+            return;
+        }
         if (args.length > 0 && "leaves".equalsIgnoreCase(args[0])) {
             leafBlocks(sender);
             return;
@@ -79,7 +83,7 @@ public class StatsCommand implements ICommand {
     /** addTabCompletionOptions */
     @Override
     public List func_71516_a(ICommandSender sender, String[] args) {
-        if (args.length == 1) return new ArrayList<String>(Arrays.asList("reset", "cherry", "leaves"));
+        if (args.length == 1) return new ArrayList<String>(Arrays.asList("reset", "cherry", "leaves", "nei"));
         return null;
     }
 
@@ -179,6 +183,84 @@ public class StatsCommand implements ICommand {
         }
     }
 
+
+
+    /**
+     * Which mod is making NEI's anvil repair cache expensive, by name and by number.
+     *
+     * THE DEFECT IS IN NEI, but what it costs is decided entirely by the pack. RepairRecipeHandler
+     * keys its cache on an ItemStackKey whose hashCode is only the Item, while its equals compares
+     * item, damage AND nbt. So every distinct stack of the same Item lands in one HashMap bucket,
+     * and a bucket cannot be treeified here because ItemStackKey is not Comparable — it degrades to
+     * a linear scan, and each comparison walks NBT. Inserting N stacks of one Item costs N(N-1)/2
+     * comparisons, and that happens before a single repair recipe is even considered.
+     *
+     * That is why the same NEI is fine in one pack and unplayable in another: the cost is not the
+     * item count, it is how lopsidedly those items are distributed across Items. One mod shipping a
+     * single Item with thousands of subtypes outweighs a hundred mods shipping one item each.
+     *
+     * So this counts, per Item, how many distinct stacks NEI holds, names the mod that registered
+     * it, and reports the comparison count each one is responsible for. It is read through
+     * reflection so this class still names no NEI type.
+     */
+    private static void neiRepairCost(ICommandSender sender) {
+        final List<?> items;
+        try {
+            items = (List<?>) Class.forName("codechicken.nei.ItemList").getField("items").get(null);
+        } catch (Throwable t) {
+            send(sender, "could not read NEI's item list: " + t);
+            return;
+        }
+        if (items == null) { send(sender, "NEI's item list is null - has it finished loading?"); return; }
+
+        // Contagem por Item, por identidade: e exatamente o que o hashCode do NEI usa.
+        final java.util.IdentityHashMap<Object, int[]> perItem = new java.util.IdentityHashMap<Object, int[]>();
+        int total = 0;
+        for (Object o : items) {
+            if (!(o instanceof net.minecraft.item.ItemStack)) continue;
+            net.minecraft.item.Item item = ((net.minecraft.item.ItemStack) o).func_77973_b();
+            if (item == null) continue;
+            int[] n = perItem.get(item);
+            if (n == null) perItem.put(item, new int[] { 1 });
+            else n[0]++;
+            total++;
+        }
+
+        long comparisons = 0L;
+        final List<Object[]> rows = new ArrayList<Object[]>();
+        for (java.util.Map.Entry<Object, int[]> e : perItem.entrySet()) {
+            long n = e.getValue()[0];
+            comparisons += n * (n - 1L) / 2L;
+            rows.add(new Object[] { Long.valueOf(n), e.getKey() });
+        }
+        java.util.Collections.sort(rows, new java.util.Comparator<Object[]>() {
+            public int compare(Object[] a, Object[] b) {
+                return ((Long) b[0]).compareTo((Long) a[0]);
+            }
+        });
+
+        send(sender, total + " stacks over " + perItem.size() + " distinct Items");
+        send(sender, "worst case comparisons before any recipe is built: " + comparisons);
+        send(sender, "the ten Items carrying most of it:");
+        for (int i = 0; i < rows.size() && i < 10; i++) {
+            long n = ((Long) rows.get(i)[0]).longValue();
+            if (n < 2) break;
+            send(sender, "  " + n + " stacks  " + sondplaytweaks$owner(rows.get(i)[1])
+                       + "   (" + (n * (n - 1L) / 2L) + " comparisons)");
+        }
+    }
+
+    /** modid:name for an Item, falling back to the class when FML does not know it. */
+    private static String sondplaytweaks$owner(Object item) {
+        try {
+            cpw.mods.fml.common.registry.GameRegistry.UniqueIdentifier id =
+                cpw.mods.fml.common.registry.GameRegistry.findUniqueIdentifierFor((net.minecraft.item.Item) item);
+            if (id != null) return id.modId + ":" + id.name;
+        } catch (Throwable t) {
+            // um item que o FML nao reconhece ainda merece aparecer no relatorio
+        }
+        return item.getClass().getName();
+    }
 
     /**
      * Every registered leaf block, by registry name, in the shape a shaderpack wants.
