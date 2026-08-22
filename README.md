@@ -2,14 +2,33 @@
 
 # SondPlayTweaks
 
-**Crashes, memory leaks and decade-old lag in 1.7.10 mods nobody maintains any more.**
+**TPS and FPS fixes for Minecraft 1.7.10 — crashes, memory leaks and decade-old lag in mods
+nobody maintains any more.**
 
-Every patch is traced through the mod's own bytecode before a line is written, targets that
-mod's classes by name, and can be switched off on its own.
+Milliseconds back on the server tick, allocations off the client thread, and the freezes and
+crashes that no config option ever solved. Every patch is traced through the mod's own bytecode
+before a line is written, targets that mod's classes by name, and can be switched off on its own.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.53` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.54` · `LGPL-3.0`
 
 </div>
+
+---
+
+## What it costs, and what it gives back
+
+Measured on a 20-minute spark profile of a deliberately overloaded world — hundreds of OreSpawn
+bosses fighting — with the server thread at **75.96 ms/tick** against a 50 ms budget.
+
+| | |
+|---|---|
+| **TPS** | 12.98 ms/tick returned by giving OreSpawn's entities the path recompute cooldown vanilla has always had. Boss heads and worms stopped scanning a 64-block box every tick. 36 Advent of Ascension mobs stopped walking every chunk in a box to find nearby players, and five creepers stopped running a 41×21×41 crowd scan after their spawn had already been rejected. |
+| **FPS** | Over 35 million cancelled event dispatches per minute removed from the frame, and the listeners behind them dropped out of the dispatch array entirely. A boss bar that rebuilt 45 texture paths every frame, and a HUD that allocated two objects per frame to read one boolean, both stopped. |
+| **Memory** | The NEI repair cache that allocated about 23 million `ItemStack`s on a client thread — 2.37 billion `HashMap` comparisons — and took memory to 99% within two minutes of loading an empty world. |
+| **Crashes** | Five with no config workaround, listed below. |
+| **Correctness** | Morphs and hats that were deleted on every save, 100 Lucky Block drops that never loaded, and trees that arrived cut in half. |
+
+Every one of those is a separate switch. Nothing here is all-or-nothing.
 
 ---
 

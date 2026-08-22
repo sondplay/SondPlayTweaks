@@ -34,7 +34,7 @@ public class StatsCommand implements ICommand {
     /** getCommandUsage */
     @Override
     public String func_71518_a(ICommandSender sender) {
-        return "/spt [reset|cherry|leaves|nei] — counters, cherry biomes, leaf blocks, or what makes NEI's repair cache expensive";
+        return "/spt [reset|cherry|leaves|nei|plants] — counters, cherry biomes, leaf blocks, or what makes NEI's repair cache expensive";
     }
 
     /** getCommandAliases */
@@ -52,6 +52,10 @@ public class StatsCommand implements ICommand {
         }
         if (args.length > 0 && "leaves".equalsIgnoreCase(args[0])) {
             leafBlocks(sender);
+            return;
+        }
+        if (args.length > 0 && "plants".equalsIgnoreCase(args[0])) {
+            plantBlocks(sender);
             return;
         }
         if (args.length > 0 && "cherry".equalsIgnoreCase(args[0])) {
@@ -83,7 +87,7 @@ public class StatsCommand implements ICommand {
     /** addTabCompletionOptions */
     @Override
     public List func_71516_a(ICommandSender sender, String[] args) {
-        if (args.length == 1) return new ArrayList<String>(Arrays.asList("reset", "cherry", "leaves", "nei"));
+        if (args.length == 1) return new ArrayList<String>(Arrays.asList("reset", "cherry", "leaves", "nei", "plants"));
         return null;
     }
 
@@ -268,6 +272,63 @@ public class StatsCommand implements ICommand {
             // um item que o FML nao reconhece ainda merece aparecer no relatorio
         }
         return item.getClass().getName();
+    }
+
+
+    /**
+     * Every plant block, sorted into the buckets a shaderpack's block.properties uses.
+     *
+     * SAME PROBLEM AS THE LEAVES, ONE LAYER WIDER. A pack decides what bends in the wind from the
+     * block, through registry names in shaders/block.properties, and modern packs write those names
+     * for modern Minecraft. On 1.7.10 only the vanilla entries resolve, so vanilla grass sways and
+     * every modded flower, sapling, crop and vine stands rigid.
+     *
+     * FOUR BUCKETS, BECAUSE THE PACK HAS FOUR. Complementary numbers them: 10005 is low foliage,
+     * 10009 leaves, 10013 vines, 10021 the upper half of a double plant. Sorting here rather than
+     * handing over one list means each line can be pasted onto the line that already holds its own
+     * kind, instead of making grass bend like a vine.
+     *
+     * WHY A NAME PASS AS WELL AS A CLASS PASS. Class alone misses things that ought to be caught:
+     * Et Futurum's cave vine, the one that carries glow berries, extends Block directly rather than
+     * BlockVine. So anything not already bucketed whose registry name reads like a plant is listed
+     * separately, as a weaker claim to be looked at rather than pasted blind.
+     */
+    private static void plantBlocks(ICommandSender sender) {
+        final List<String> foliage = new ArrayList<String>();
+        final List<String> vines = new ArrayList<String>();
+        final List<String> doubles = new ArrayList<String>();
+        final List<String> byName = new ArrayList<String>();
+
+        for (Object entry : Block.field_149771_c) {
+            if (!(entry instanceof Block)) continue;
+            final Block block = (Block) entry;
+            final String name = Block.field_149771_c.func_148750_c(block);
+            if (name == null) continue;
+
+            if (block instanceof BlockLeaves) continue;                       // ja tem /spt leaves
+            if (block instanceof net.minecraft.block.BlockDoublePlant) { doubles.add(name); continue; }
+            if (block instanceof net.minecraft.block.BlockVine) { vines.add(name); continue; }
+            if (block instanceof net.minecraft.block.BlockBush) { foliage.add(name); continue; }
+
+            final String lower = name.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("vine") || lower.contains("flower") || lower.contains("plant")
+                    || lower.contains("bush") || lower.contains("sapling") || lower.contains("grass")
+                    || lower.contains("crop") || lower.contains("berr")) {
+                byName.add(name);
+            }
+        }
+        Collections.sort(foliage); Collections.sort(vines);
+        Collections.sort(doubles); Collections.sort(byName);
+
+        send(sender, "paste each list onto the block.properties line that already holds its kind:");
+        send(sender, "--- block.10005, low foliage (" + foliage.size() + ") ---");
+        sondplaytweaks$print(sender, foliage);
+        send(sender, "--- block.10013, vines (" + vines.size() + ") ---");
+        sondplaytweaks$print(sender, vines);
+        send(sender, "--- block.10021, upper half of double plants (" + doubles.size() + ") ---");
+        sondplaytweaks$print(sender, doubles);
+        send(sender, "--- by name only, decide before pasting (" + byName.size() + ") ---");
+        sondplaytweaks$print(sender, byName);
     }
 
     /**
