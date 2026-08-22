@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.55
+
+`/spt plants` replaces `/spt leaves` and covers everything a shaderpack needs, in the four buckets
+it uses: low foliage, leaves, vines, and the upper half of double plants. `leaves` still works as an
+alias.
+
+Sorted by the material a block declares rather than by what it inherits from. Superclass alone
+misses things it should not: Et Futurum's cave vine, the block that carries glow berries, extends
+`Block` directly rather than `BlockVine`, and so does its glow lichen — both declare `Material.vine`
+and are caught that way. `BlockDoublePlant` is tested before `BlockBush` because it extends it, and
+a tall flower filed as low foliage bends from the wrong end.
+
 ## 0.9.53
 
 **`cherryBiomeTypesAdd` was read but never written, so the config erased it on every load.** Cfg

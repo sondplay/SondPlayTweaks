@@ -50,11 +50,7 @@ public class StatsCommand implements ICommand {
             neiRepairCost(sender);
             return;
         }
-        if (args.length > 0 && "leaves".equalsIgnoreCase(args[0])) {
-            leafBlocks(sender);
-            return;
-        }
-        if (args.length > 0 && "plants".equalsIgnoreCase(args[0])) {
+        if (args.length > 0 && ("leaves".equalsIgnoreCase(args[0]) || "plants".equalsIgnoreCase(args[0]))) {
             plantBlocks(sender);
             return;
         }
@@ -276,28 +272,35 @@ public class StatsCommand implements ICommand {
 
 
     /**
-     * Every plant block, sorted into the buckets a shaderpack's block.properties uses.
+     * Every plant in the pack, sorted into the buckets a shaderpack's block.properties uses.
      *
-     * SAME PROBLEM AS THE LEAVES, ONE LAYER WIDER. A pack decides what bends in the wind from the
-     * block, through registry names in shaders/block.properties, and modern packs write those names
-     * for modern Minecraft. On 1.7.10 only the vanilla entries resolve, so vanilla grass sways and
-     * every modded flower, sapling, crop and vine stands rigid.
+     * A pack decides what bends in the wind from the block, through registry names in
+     * shaders/block.properties, and modern packs write those names for modern Minecraft. On 1.7.10
+     * only the vanilla entries resolve, so vanilla grass sways and every modded flower, sapling,
+     * crop, vine and leaf stands rigid.
      *
-     * FOUR BUCKETS, BECAUSE THE PACK HAS FOUR. Complementary numbers them: 10005 is low foliage,
-     * 10009 leaves, 10013 vines, 10021 the upper half of a double plant. Sorting here rather than
-     * handing over one list means each line can be pasted onto the line that already holds its own
-     * kind, instead of making grass bend like a vine.
+     * SUPERCLASS ALONE IS NOT ENOUGH, and the first version of this got that wrong. Et Futurum's
+     * cave vine — the one that carries glow berries — extends Block directly rather than BlockVine,
+     * and so does its glow lichen. Both would have been missed. What catches them is the material:
+     * both declare Material.vine, which is a thing a block says about itself no matter what it
+     * inherits from.
      *
-     * WHY A NAME PASS AS WELL AS A CLASS PASS. Class alone misses things that ought to be caught:
-     * Et Futurum's cave vine, the one that carries glow berries, extends Block directly rather than
-     * BlockVine. So anything not already bucketed whose registry name reads like a plant is listed
-     * separately, as a weaker claim to be looked at rather than pasted blind.
+     * So each block is asked three questions, cheapest first: what material did it declare, what
+     * does it inherit from, and failing both, does it look like a plant and refuse to be a solid
+     * cube. The third bucket is reported separately as a weaker claim, to be read before pasting.
+     *
+     * Order matters in one place: BlockDoublePlant extends BlockBush, so it is tested first or
+     * every tall flower would be filed as low foliage and bend from the wrong end.
+     *
+     * An unknown name costs nothing — Iris looks each one up in the block registry and silently
+     * drops what it cannot resolve — so a name here that a given pack does not have is harmless.
      */
     private static void plantBlocks(ICommandSender sender) {
+        final List<String> leaves = new ArrayList<String>();
         final List<String> foliage = new ArrayList<String>();
         final List<String> vines = new ArrayList<String>();
         final List<String> doubles = new ArrayList<String>();
-        final List<String> byName = new ArrayList<String>();
+        final List<String> unsure = new ArrayList<String>();
 
         for (Object entry : Block.field_149771_c) {
             if (!(entry instanceof Block)) continue;
@@ -305,84 +308,46 @@ public class StatsCommand implements ICommand {
             final String name = Block.field_149771_c.func_148750_c(block);
             if (name == null) continue;
 
-            if (block instanceof BlockLeaves) continue;                       // ja tem /spt leaves
+            net.minecraft.block.material.Material material = null;
+            try { material = block.func_149688_o(); } catch (Throwable t) { /* bloco mal-comportado */ }
+
             if (block instanceof net.minecraft.block.BlockDoublePlant) { doubles.add(name); continue; }
-            if (block instanceof net.minecraft.block.BlockVine) { vines.add(name); continue; }
-            if (block instanceof net.minecraft.block.BlockBush) { foliage.add(name); continue; }
+            if (material == net.minecraft.block.material.Material.field_151582_l
+                    || block instanceof net.minecraft.block.BlockVine) { vines.add(name); continue; }
+            if (material == net.minecraft.block.material.Material.field_151584_j
+                    || block instanceof BlockLeaves) { leaves.add(name); continue; }
+            if (material == net.minecraft.block.material.Material.field_151585_k
+                    || material == net.minecraft.block.material.Material.field_151572_C
+                    || material == net.minecraft.block.material.Material.field_151570_A
+                    || block instanceof net.minecraft.block.BlockBush) { foliage.add(name); continue; }
 
             final String lower = name.toLowerCase(java.util.Locale.ROOT);
-            if (lower.contains("vine") || lower.contains("flower") || lower.contains("plant")
-                    || lower.contains("bush") || lower.contains("sapling") || lower.contains("grass")
-                    || lower.contains("crop") || lower.contains("berr")) {
-                byName.add(name);
-            }
+            final boolean looksLikeOne = lower.contains("vine") || lower.contains("flower")
+                    || lower.contains("plant") || lower.contains("bush") || lower.contains("sapling")
+                    || lower.contains("grass") || lower.contains("crop") || lower.contains("berr")
+                    || lower.contains("leaf") || lower.contains("leaves") || lower.contains("reed")
+                    || lower.contains("bamboo") || lower.contains("petal") || lower.contains("lichen")
+                    || lower.contains("moss") || lower.contains("fern") || lower.contains("azalea");
+            if (!looksLikeOne) continue;
+            boolean solid = true;
+            try { solid = block.func_149662_c() || block.func_149686_d(); } catch (Throwable t) { }
+            if (!solid) unsure.add(name);
         }
-        Collections.sort(foliage); Collections.sort(vines);
-        Collections.sort(doubles); Collections.sort(byName);
+        Collections.sort(leaves); Collections.sort(foliage);
+        Collections.sort(vines); Collections.sort(doubles); Collections.sort(unsure);
 
         send(sender, "paste each list onto the block.properties line that already holds its kind:");
-        send(sender, "--- block.10005, low foliage (" + foliage.size() + ") ---");
+        send(sender, "--- block.10005, low foliage: grass, flowers, saplings, crops (" + foliage.size() + ") ---");
         sondplaytweaks$print(sender, foliage);
-        send(sender, "--- block.10013, vines (" + vines.size() + ") ---");
+        send(sender, "--- block.10009, leaves (" + leaves.size() + ") ---");
+        sondplaytweaks$print(sender, leaves);
+        send(sender, "--- block.10013, vines, glow berries and lichen included (" + vines.size() + ") ---");
         sondplaytweaks$print(sender, vines);
         send(sender, "--- block.10021, upper half of double plants (" + doubles.size() + ") ---");
         sondplaytweaks$print(sender, doubles);
-        send(sender, "--- by name only, decide before pasting (" + byName.size() + ") ---");
-        sondplaytweaks$print(sender, byName);
-    }
-
-    /**
-     * Every registered leaf block, by registry name, in the shape a shaderpack wants.
-     *
-     * WHY THIS EXISTS. A shaderpack does not decide what waves in the wind from the texture; it
-     * decides from the block, through a list of registry names in shaders/block.properties. Modern
-     * packs write that list in modern Minecraft names — oak_leaves, cherry_leaves — and on 1.7.10
-     * only the two vanilla entries, leaves and leaves2, resolve to anything. Every modded leaf is
-     * absent from the list, so every modded leaf stands still while vanilla leaves move.
-     *
-     * Fixing it means pasting the modded names into that file, and guessing them from mod jars is
-     * how you end up with a list that is quietly half wrong. The registry is the only place the
-     * real names exist, and it only exists at runtime.
-     *
-     * Two passes, because not every leaf extends BlockLeaves: some mods ship leaves that only
-     * declare themselves through the treeLeaves ore dictionary entry. Anything found only that way
-     * is printed separately, since it is a weaker claim.
-     */
-    private static void leafBlocks(ICommandSender sender) {
-        List<String> byClass = new ArrayList<String>();
-        List<String> byOreDict = new ArrayList<String>();
-
-        for (Object entry : Block.field_149771_c) {
-            if (!(entry instanceof BlockLeaves)) continue;
-            String name = Block.field_149771_c.func_148750_c(entry);
-            if (name != null) byClass.add(name);
-        }
-
-        try {
-            for (net.minecraft.item.ItemStack stack :
-                    net.minecraftforge.oredict.OreDictionary.getOres("treeLeaves")) {
-                if (stack == null) continue;
-                Block block = Block.func_149634_a(stack.func_77973_b());
-                if (block == null) continue;
-                String name = Block.field_149771_c.func_148750_c(block);
-                if (name != null && !byClass.contains(name) && !byOreDict.contains(name)) {
-                    byOreDict.add(name);
-                }
-            }
-        } catch (Throwable t) {
-            send(sender, "ore dictionary pass failed: " + t);
-        }
-
-        Collections.sort(byClass);
-        Collections.sort(byOreDict);
-
-        send(sender, byClass.size() + " leaf block(s) by class, " + byOreDict.size() + " more by ore dictionary");
-        send(sender, "paste these into block.properties, on the line that already lists leaves:");
-        sondplaytweaks$print(sender, byClass);
-        if (!byOreDict.isEmpty()) {
-            send(sender, "only in the treeLeaves ore dictionary — check these before trusting them:");
-            sondplaytweaks$print(sender, byOreDict);
-        }
+        send(sender, "--- looks like a plant but declared no plant material, read before pasting ("
+                   + unsure.size() + ") ---");
+        sondplaytweaks$print(sender, unsure);
     }
 
     /** MOUNTAIN minus the eleven types Et Futurum drops. Copied from its generator, not shared. */

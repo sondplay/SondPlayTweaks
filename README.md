@@ -9,7 +9,7 @@ Milliseconds back on the server tick, allocations off the client thread, and the
 crashes that no config option ever solved. Every patch is traced through the mod's own bytecode
 before a line is written, targets that mod's classes by name, and can be switched off on its own.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.54` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.55` · `LGPL-3.0`
 
 </div>
 
