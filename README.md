@@ -7,7 +7,7 @@
 Every patch is traced through the mod's own bytecode before a line is written, targets that
 mod's classes by name, and can be switched off on its own.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.50` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.51` · `LGPL-3.0`
 
 </div>
 
@@ -111,7 +111,12 @@ logs it, instead of taking the game down.
 
 ### Not Enough Items
 
-- **The 23-million-`ItemStack` repair cache** (see Highlights).
+- **The 23-million-`ItemStack` repair cache** (see Highlights). Its key hashes on the `Item` alone
+  while its `equals` compares item, damage *and* NBT, so every subtype of one `Item` lands in a
+  single bucket that cannot be treeified. Measured here: **2,374,354,723 comparisons** before a
+  single repair recipe is considered, 83% of them from ForgeMicroblock's one `microblock` Item and
+  its 62,904 stacks. Hashing the damage as well — on exactly the condition `equals` uses — spreads
+  the buckets and keeps the repair tab.
 
 ### Lucky Block
 

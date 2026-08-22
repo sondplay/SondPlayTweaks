@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.51
+
+**The NEI leak has a proper fix now, not just an off switch.** `ItemStackKey.hashCode` returns the
+`Item`'s hash and nothing else, while its `equals` compares item, damage and NBT — so every subtype
+of one `Item` lands in one `HashMap` bucket, which cannot be treeified because the key is not
+`Comparable`. Measured in this pack: 135,386 stacks over 11,004 Items and **2,374,354,723**
+comparisons, with ForgeMicroblock's single `microblock` Item carrying 62,904 stacks and 83% of the
+cost on its own.
+
+None of it is recipe work: `getRepairRecipe` returns `null` on its first line for anything not
+damageable, and a microblock is not. Hashing the damage as well — on exactly the condition `equals`
+uses, so tools are unaffected — spreads the buckets and keeps the repair tab alive.
+
+`/spt nei` now also reports how many stacks are damageable, which is what decides whether the
+cache can be left on.
+
 ## 0.9.50
 
 **The Superheroes listeners leave the dispatch array, not just their bodies.** The per-listener

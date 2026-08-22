@@ -239,7 +239,15 @@ public class StatsCommand implements ICommand {
             }
         });
 
+        int damageable = 0;
+        for (Object o : items) {
+            if (o instanceof net.minecraft.item.ItemStack
+                    && ((net.minecraft.item.ItemStack) o).func_77984_f()) damageable++;
+        }
+
         send(sender, total + " stacks over " + perItem.size() + " distinct Items");
+        send(sender, damageable + " of them are damageable - getRepairRecipe returns at once for the rest,");
+        send(sender, "  so what is left after the hash fix is about " + ((long) damageable * total) + " cheap checks");
         send(sender, "worst case comparisons before any recipe is built: " + comparisons);
         send(sender, "the ten Items carrying most of it:");
         for (int i = 0; i < rows.size() && i < 10; i++) {

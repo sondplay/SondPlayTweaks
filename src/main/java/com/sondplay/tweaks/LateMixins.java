@@ -100,6 +100,7 @@ public class LateMixins implements ILateMixinLoader {
 
         if (has(loadedMods, "NotEnoughItems")) {
             mixins.add("MixinNEIRepairCache");
+            mixins.add("MixinNEIRepairKeyHash");
         }
 
         if (has(loadedMods, "eplus")) {

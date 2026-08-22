@@ -265,6 +265,13 @@ public final class Cfg {
      */
     public static boolean beaverEatsModdedWood = true;
 
+    /**
+     * Gives NEI's repair cache key a hash consistent with its own equals, which is where the whole
+     * cost lives - 2.37 billion bucket comparisons in the pack this was written for. Fixes the leak
+     * without losing the repair tab, so it is the better of the two. See MixinNEIRepairKeyHash.
+     */
+    public static boolean neiRepairKeyHashFix = true;
+
     public static boolean neiSkipRepairCache = true;
 
     public static String honestChunkSendDims = "80,81,82,83,84,85";
@@ -433,6 +440,12 @@ public final class Cfg {
           + "#                       metadata 0, so spruce, birch and jungle all came out oak.\n"
           + "#\n"
           + "# --- other mods ----------------------------------------------------------------------\n"
+          + "# neiRepairKeyHashFix   the repair cache key hashes on the Item alone while its equals\n"
+          + "#                       compares item, damage and NBT, so every subtype of one Item\n"
+          + "#                       lands in one bucket - 2.37 billion comparisons here, 83% of\n"
+          + "#                       them from ForgeMicroblock alone. Hashing the damage too fixes\n"
+          + "#                       it and KEEPS the repair tab, so prefer this over the switch\n"
+          + "#                       below. Run /spt nei to see the numbers for your own pack.\n"
           + "# neiSkipRepairCache    NEI builds an anvil repair cache by walking its item list\n"
           + "#                       against itself, deep-copying NBT for every pair - about 23\n"
           + "#                       million ItemStacks, on a client thread, taking memory to 99%\n"
@@ -485,6 +498,7 @@ public final class Cfg {
 
         orespawnLeaves       = bool(p, "orespawnLeaves", orespawnLeaves);
         neiSkipRepairCache   = bool(p, "neiSkipRepairCache", neiSkipRepairCache);
+        neiRepairKeyHashFix  = bool(p, "neiRepairKeyHashFix", neiRepairKeyHashFix);
         superheroesEventBusFilter = bool(p, "superheroesEventBusFilter", superheroesEventBusFilter);
         beaverEatsModdedWood = bool(p, "beaverEatsModdedWood", beaverEatsModdedWood);
         superheroesGuard     = bool(p, "superheroesGuard", superheroesGuard);
@@ -577,6 +591,7 @@ public final class Cfg {
              */
             w.write("orespawnLeaves=" + orespawnLeaves + "\n");
             w.write("neiSkipRepairCache=" + neiSkipRepairCache + "\n");
+            w.write("neiRepairKeyHashFix=" + neiRepairKeyHashFix + "\n");
             w.write("superheroesEventBusFilter=" + superheroesEventBusFilter + "\n");
             w.write("beaverEatsModdedWood=" + beaverEatsModdedWood + "\n");
             w.write("superheroesGuard=" + superheroesGuard + "\n");
