@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.52
+
+**Corrects the condition 0.9.51 hashed on.** It reused NEI's own `ItemStack.isItemStackDamageable`,
+which looks exact and reads NBT — it returns false when the stack carries an `Unbreakable` tag. And
+NEI's equality accepts a stack with no NBT as matching one that has some, because `NBTHelper.matchTag`
+returns true the moment its first argument is null. So a bare tool and the same tool tagged
+`Unbreakable` are equal to NEI while landing on opposite sides of that test: two equal keys hashing
+apart, which is the one failure that corrupts a map.
+
+The branch is `Item.getMaxDamage()` now — a property of the `Item` rather than of the stack. Two
+equal keys share an `Item` by definition, so they always take the same branch.
+
 ## 0.9.51
 
 **The NEI leak has a proper fix now, not just an off switch.** `ItemStackKey.hashCode` returns the

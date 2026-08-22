@@ -7,7 +7,7 @@
 Every patch is traced through the mod's own bytecode before a line is written, targets that
 mod's classes by name, and can be switched off on its own.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.51` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.52` · `LGPL-3.0`
 
 </div>
 

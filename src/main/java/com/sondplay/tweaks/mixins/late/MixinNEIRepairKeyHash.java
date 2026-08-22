@@ -31,10 +31,27 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * not damageable, and a microblock is not damageable. Every one of those two billion comparisons is
  * spent deciding which bucket entry a key belongs to.
  *
- * WHY THE DAMAGE MAY GO IN THE HASH, AND ONLY SOMETIMES. NEIServerUtils.areStacksSameTypeWithNBT
- * compares damage only when the stack is NOT damageable — for a tool, a half-used one equals a
- * fresh one. Hashing damage unconditionally would therefore break the contract for tools, so it is
- * included on exactly the same condition equals uses.
+ * WHY THE DAMAGE MAY GO IN THE HASH, AND ONLY SOMETIMES. areStacksSameTypeWithNBT compares damage
+ * only when the stack is not damageable — for a tool, a half-used one equals a fresh one — so
+ * hashing damage unconditionally would break the contract for tools.
+ *
+ * THE OBVIOUS CONDITION IS THE WRONG ONE, and it was written that way first. Reusing NEI's own test,
+ * ItemStack.isItemStackDamageable, looks exact but reads NBT: it returns false when the stack
+ * carries an Unbreakable tag. And NEI's equality accepts a stack with no NBT as matching one that
+ * has some — NBTHelper.matchTag returns true the moment its first argument is null. So a bare tool
+ * and the same tool tagged Unbreakable are equal to NEI while landing on opposite sides of that
+ * test, which is two equal keys hashing apart: the one failure that corrupts a map.
+ *
+ * The branch is therefore Item.getMaxDamage(), a property of the Item rather than of the stack. Two
+ * equal keys share an Item by definition, so they always take the same branch. When it is zero the
+ * stack cannot be damageable at all, which is exactly when NEI compared the damage; when it is not,
+ * the damage is left out and equal keys hash together whatever their durability.
+ *
+ * Residual, and stated rather than waved away: a mod could override the stack-aware
+ * getMaxDamage(ItemStack) to be non-zero while the plain getMaxDamage() stays zero. Two such stacks
+ * differing only in damage would then hash apart, and the visible result would be a duplicated row
+ * in NEI's repair tab. Never a crash, never a wrong recipe, and it needs an item whose durability
+ * comes from NBT to also publish several damage values into the item list.
  *
  * NBT IS DELIBERATELY LEFT OUT. Equality there goes through NBTHelper.matchTag, which is not plain
  * equality, so hashing the tag risks two keys that are equal hashing apart — the one failure mode
@@ -51,11 +68,14 @@ public abstract class MixinNEIRepairKeyHash {
     private void sondplaytweaks$spreadTheBuckets(CallbackInfoReturnable<Integer> cir) {
         if (!Cfg.neiRepairKeyHashFix) return;
         final ItemStack s = this.stack;
-        if (s == null || s.func_77973_b() == null) return;
+        if (s == null) return;
+        final net.minecraft.item.Item item = s.func_77973_b();
+        if (item == null) return;
 
-        int hash = s.func_77973_b().hashCode();
-        // Exatamente a condicao que o equals deles usa para olhar o damage.
-        if (!s.func_77984_f()) hash = 31 * hash + s.func_77960_j();
+        int hash = item.hashCode();
+        // getMaxDamage() e do ITEM, nao do stack: dois objetos iguais tem o mesmo Item, logo o
+        // mesmo ramo. isItemStackDamageable() nao serve aqui - ver o comentario da classe.
+        if (item.func_77612_l() == 0) hash = 31 * hash + s.func_77960_j();
         cir.setReturnValue(Integer.valueOf(hash));
     }
 }
