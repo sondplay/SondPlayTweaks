@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.9.75
+
+**Enchanting Plus stops dropping the connection on the other branch too, and its error messages now
+arrive.** `decodeInto` picks a branch by side and then, in *both* branches, casts the net handler to
+`NetHandlerPlayServer`. The first version of this patch neutralised only the first, on the reasonable
+assumption that a client takes the client branch.
+
+The crash report says line 42, and the class's own LineNumberTable puts line 42 at bytecode 110 —
+inside the server branch. So a packet arriving at the client took the server half. Why is still
+unknown: FML decides the side purely on the thread name and nothing in the log admits to changing
+that. What is certain is that the assumption was wrong, so the patch stops assuming.
+
+Three redirects, none tied to a branch. The side is taken from the thread name, which is FML's own
+rule applied again here. The handler is passed on only when it really is a `NetHandlerPlayServer`,
+and null otherwise, so the cast survives either way. The player is read only from a handler that
+exists — safe, because `executeClient` ignores its argument in all four of the mod's packets;
+`ErrorPacket` reaches for the Minecraft instance itself and writes into the open table GUI.
+
+That last part is the fix beyond the crash: the old patch stopped the disconnect but left the packet
+running the wrong half, so the reason a repair failed never reached the screen. On 23/08/26 the
+server decided "Not enough bookcases. Required 25" and the reply took the connection down instead of
+saying so.
+
 ## 0.9.74
 
 **Every row records how many entities were actually alive in the world, not only how many were
