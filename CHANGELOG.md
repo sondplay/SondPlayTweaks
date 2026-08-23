@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.79
+
+**The exempt list is the three bosses the mod itself distinguishes, and nothing else.**
+
+Every mob OreSpawn ships gets one `XSpawnBlock`. Exactly three get a second:
+
+    TheKingSpawnBlock   + TheKingPartSpawnBlock
+    TheQueenSpawnBlock  + TheQueenPartSpawnBlock
+    GodzillaSpawnBlock  + GodzillaPartSpawnBlock
+
+Those are the multi-part bosses, and two of them also get an altar of their own — `KingSpawner` and
+`QueenSpawner`, separate from the ordinary spawn blocks. The parts are the heads, which
+`MixinOreSpawnBossHead` had already named independently in an earlier session: `KingHead`,
+`QueenHead`, `GodzillaHead`. Two routes, same three.
+
+Basilisk and Ruby Bird came out. `BasiliskMaze` and `RubyBirdDungeon` are structures, and a dungeon
+holding a mob does not make it a boss — both have the ordinary single spawn block like everything
+else.
+
 ## 0.9.78
 
 **The path throttle's exemption is a list of names, not a size rule.**

@@ -50,14 +50,23 @@ public final class Cfg {
      * contain The King at all. An earlier version of this exempted anything over six blocks, which
      * is a guess wearing the clothes of a measurement: it caught the Girlfriend and missed Mothra.
      *
-     * So the list is explicit and the default holds only what the mod's own structures prove:
-     * KingSpawnerBlock summons The King, QueenSpawnerBlock the Queen, BasiliskMaze the Basilisk,
-     * RubyBirdDungeon the Ruby Bird, and the three heads belong to bosses we already patch by name.
-     * Everything else is a judgement about this pack, which belongs to whoever plays it. Note the
-     * class names are not always the names in game -- the mob called Mobzilla is the class Godzilla.
+     * So the list is explicit, and the default holds only what the mod states about itself. Every
+     * mob it ships has one XSpawnBlock. Exactly three have a second one:
+     *
+     *     TheKingSpawnBlock   + TheKingPartSpawnBlock
+     *     TheQueenSpawnBlock  + TheQueenPartSpawnBlock
+     *     GodzillaSpawnBlock  + GodzillaPartSpawnBlock
+     *
+     * Those three are the multi-part bosses, and two of them also get an altar of their own,
+     * KingSpawner and QueenSpawner. The parts are the heads, which MixinOreSpawnBossHead had already
+     * named independently. A maze or a dungeon holding a mob does not make it a boss, so Basilisk
+     * and Ruby Bird are not here.
+     *
+     * Everything past those six is a judgement about a particular pack and belongs to whoever plays
+     * it. Class names, not in-game names -- the mob called Mobzilla is the class Godzilla.
      */
     public static String orespawnPathThrottleExempt =
-            "TheKing,TheQueen,KingHead,QueenHead,Godzilla,GodzillaHead,Basilisk,RubyBird";
+            "TheKing,TheQueen,Godzilla,KingHead,QueenHead,GodzillaHead";
 
     /**
      * Fixes for generators that read or write outside the chunk being populated, which forces the

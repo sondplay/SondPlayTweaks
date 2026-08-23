@@ -16,7 +16,7 @@ cd "$(dirname "$0")"
 
 # Manter em sincronia com SondPlayTweaks.VERSION (o script confere abaixo).
 MCVER='1.7.10'
-VERSION='0.9.78'
+VERSION='0.9.79'
 
 # ORDEM DO CLASSPATH IMPORTA.
 #
