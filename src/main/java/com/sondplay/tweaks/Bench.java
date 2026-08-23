@@ -163,6 +163,7 @@ public final class Bench {
     private static int jobsSinceBaseline;
     private static boolean baselineWasReused;
     private static int leftovers;
+    private static int worldEntities;
     private static double lastCost;
 
     // cronometro: cada tick da janela e guardado, e a janela vale pela MEDIANA, nao pela media.
@@ -401,6 +402,7 @@ public final class Bench {
             case MEASURE:
                 (abStateOn || job.abKey == null ? current.on : current.off).add(Double.valueOf(windowMs()));
                 current.alive = countAlive();
+                worldEntities = countWorld();
                 if (--repsLeft > 0) {
                     if (job.abKey != null) { abStateOn = !abStateOn; flipAb(abStateOn); }
                     goSettle();
@@ -614,6 +616,25 @@ public final class Bench {
         placed.clear();
     }
 
+    /**
+     * Everything alive in the world at the end of the window, not only what was asked for.
+     *
+     * Some subjects arrive with company. An OreSpawn Big Worm spawns twenty Small and twenty Medium
+     * worms on its first tick, so a run of 150 of them is 6150 entities, and the difference is the
+     * whole explanation for a client that drops to one frame a second and appears never to finish
+     * despawning. Without this column the run reports 150 and the number reads as the cost of one
+     * worm rather than the cost of one worm and its forty relatives -- which, for deciding what to
+     * do about it, is the number that matters.
+     */
+    private static int countWorld() {
+        if (!(listener instanceof EntityPlayer)) return 0;
+        int n = 0;
+        for (Object o : ((EntityPlayer) listener).func_130014_f_().field_147482_g) {
+            if (o instanceof Entity && !(o instanceof EntityPlayer)) n++;
+        }
+        return n;
+    }
+
     private static int countAlive() {
         if (job.kind == Kind.BLOCK) return placed.size();
         int n = 0;
@@ -794,6 +815,12 @@ public final class Bench {
                     r.empty, r.cost(), r.alive == 0 ? 0.0D : r.cost() / r.alive,
                     r.on.size() > 1 ? String.format(Locale.ROOT, "  ±%.2f", Double.valueOf(r.spread())) : ""));
         }
+        if (worldEntities > r.alive * 3 / 2 && r.alive > 0) {
+            say(listener, String.format(Locale.ROOT,
+                    "  ATENCAO: %d vivos no mundo, nao %d — este assunto traz companhia (%.1fx)",
+                    Integer.valueOf(worldEntities), Integer.valueOf(r.alive),
+                    Double.valueOf(worldEntities / (double) r.alive)));
+        }
         if (!r.note.isEmpty()) say(listener, "  " + r.note);
         if (r.alive < r.took * 0.8D) say(listener, "  " + (r.took - r.alive) + " morreram — numero pouco confiavel");
     }
@@ -820,16 +847,16 @@ public final class Bench {
             w = new FileWriter(CSV, true);
             if (firstTime) {
                 w.write("subject,asked,spawned,alive,empty_ms,cost_ms,cost_per_entity,spread_ms,"
-                      + "ab_key,ab_off_ms,ab_saves_ms,baseline,leftovers,note" + NL);
+                      + "ab_key,ab_off_ms,ab_saves_ms,baseline,leftovers,world_entities,note" + NL);
             }
-            w.write(String.format(Locale.ROOT, "%s,%d,%d,%d,%.3f,%.3f,%.5f,%.3f,%s,%.3f,%.3f,%s,%d,%s",
+            w.write(String.format(Locale.ROOT, "%s,%d,%d,%d,%.3f,%.3f,%.5f,%.3f,%s,%.3f,%.3f,%s,%d,%d,%s",
                     r.label.replace(',', ' '), Integer.valueOf(r.asked), Integer.valueOf(r.took),
                     Integer.valueOf(r.alive), Double.valueOf(r.empty), Double.valueOf(r.cost()),
                     Double.valueOf(r.alive == 0 ? 0.0D : r.cost() / r.alive), Double.valueOf(r.spread()),
                     r.ab && job != null ? job.abKey : "", Double.valueOf(r.ab ? r.costOff() : 0.0D),
                     Double.valueOf(r.ab ? r.abDelta() : 0.0D),
                     baselineWasReused ? "herdado" : "medido", Integer.valueOf(leftovers),
-                    r.note.replace(',', ' ')) + NL);
+                    Integer.valueOf(worldEntities), r.note.replace(',', ' ')) + NL);
         } catch (Throwable t) {
             say(listener, "nao consegui gravar o csv: " + t);
         } finally {

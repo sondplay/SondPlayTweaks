@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.74
+
+**Every row records how many entities were actually alive in the world, not only how many were
+asked for.** Some subjects arrive with company: an OreSpawn Big Worm spawns twenty Small and twenty
+Medium worms on its first tick, so a run of 150 of them is 6150 entities. That difference is the
+entire explanation for a client dropping to one frame a second and appearing never to finish
+despawning — the server had nothing left over, and the client had six thousand destroy packets to
+work through at one frame a second.
+
+Without the column the run reports 150 and the number reads as the cost of one worm, rather than the
+cost of one worm and its forty relatives — which, for deciding what to do about it, is the number
+that matters. A subject that ends with more than half again the entities it asked for now says so in
+the chat as well.
+
 ## 0.9.73
 
 **The Radioactive Spider is the seventh Superheroes villain that crashes on anything not alive, and
