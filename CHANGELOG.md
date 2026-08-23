@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.80
+
+**The exempt list is now everything OreSpawn gives 400 health or more.** That line is the pack
+owner's, and it is the only one with a defensible edge — the earlier attempts, size and then
+structure, were each a guess about what a boss is.
+
+The numbers live in two places. Most are in `OreSpawn.cfg`, one `<name>_health` key per mob, read
+into `MobStats`: TheKing 7000, TheQueen 6000, Mobzilla 4000, SpiderRobot 1500, Kraken 1000, Jeffery
+550, CaterKiller 450. The rest are hardcoded in `mygetMaxHealth`: ThePrinceAdult 3000, ThePrinceTeen
+1500, PurplePower 1000, Girlfriend 800, ThePrince 500, ThePrincess 400.
+
+Two of those are not class names. **The mob called Mobzilla is the class `Godzilla`, and the one
+called Jeffery is the class `GiantRobot`** — the same GiantRobot that was 7.87 ms of the 12.98 this
+patch was written against. Exempting it gives up most of the original saving, which the A/B had
+already put at −1.14 ms anyway.
+
+Girlfriend at 800 is a companion rather than a boss and belongs here regardless: a follower that
+stands still for six seconds at a time is broken in the same way and for the same reason.
+
 ## 0.9.79
 
 **The exempt list is the three bosses the mod itself distinguishes, and nothing else.**

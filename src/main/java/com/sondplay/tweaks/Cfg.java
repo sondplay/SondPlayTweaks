@@ -50,23 +50,25 @@ public final class Cfg {
      * contain The King at all. An earlier version of this exempted anything over six blocks, which
      * is a guess wearing the clothes of a measurement: it caught the Girlfriend and missed Mothra.
      *
-     * So the list is explicit, and the default holds only what the mod states about itself. Every
-     * mob it ships has one XSpawnBlock. Exactly three have a second one:
+     * So the list is explicit, and the default is everything the mod gives 400 health or more --
+     * the line the pack's owner drew, and the only one with a defensible edge.
      *
-     *     TheKingSpawnBlock   + TheKingPartSpawnBlock
-     *     TheQueenSpawnBlock  + TheQueenPartSpawnBlock
-     *     GodzillaSpawnBlock  + GodzillaPartSpawnBlock
+     * The numbers live in two places. Most come from OreSpawn.cfg, one <name>_health key per mob,
+     * read into MobStats: TheKing 7000, TheQueen 6000, Mobzilla 4000, SpiderRobot 1500, Kraken 1000,
+     * Jeffery 550, CaterKiller 450. The rest are hardcoded in mygetMaxHealth: ThePrinceAdult 3000,
+     * ThePrinceTeen 1500, PurplePower 1000, Girlfriend 800, ThePrince 500, ThePrincess 400.
      *
-     * Those three are the multi-part bosses, and two of them also get an altar of their own,
-     * KingSpawner and QueenSpawner. The parts are the heads, which MixinOreSpawnBossHead had already
-     * named independently. A maze or a dungeon holding a mob does not make it a boss, so Basilisk
-     * and Ruby Bird are not here.
+     * Two of those names are not the class. The mob called Mobzilla is the class Godzilla, and the
+     * one called Jeffery is the class GiantRobot. The three heads are here because the King, Queen
+     * and Godzilla are the mod's only multi-part entities -- they alone get a second spawn block,
+     * TheKingPartSpawnBlock and its two siblings, and MixinOreSpawnBossHead named the same three
+     * independently.
      *
-     * Everything past those six is a judgement about a particular pack and belongs to whoever plays
-     * it. Class names, not in-game names -- the mob called Mobzilla is the class Godzilla.
+     * Girlfriend at 800 is a companion rather than a boss, and belongs here anyway: a follower that
+     * stands still for six seconds at a time is broken in the same way and for the same reason.
      */
     public static String orespawnPathThrottleExempt =
-            "TheKing,TheQueen,Godzilla,KingHead,QueenHead,GodzillaHead";
+            "TheKing,TheQueen,Godzilla,KingHead,QueenHead,GodzillaHead,SpiderRobot,Kraken,GiantRobot,CaterKiller,ThePrince,ThePrinceTeen,ThePrinceAdult,ThePrincess,PurplePower,Girlfriend";
 
     /**
      * Fixes for generators that read or write outside the chunk being populated, which forces the
