@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.9.76
+
+**The Superheroes guard remembers its verdict in a field instead of a hash map, and the OreSpawn
+path throttle is off by default.**
+
+The guard runs at the head of every `LivingUpdateEvent` invocation — every handler, from every mod,
+for every entity, every tick — and asked a `ConcurrentHashMap` each time whether *this* handler
+belongs to Superheroes. That is tens of thousands of hashed lookups a tick to answer a question about
+the receiver itself. Measured with 150 zombies on 23/08/26, the guard came out at **−0.89 ms**: it
+was costing more than the handlers it cancels. A handler's owner never changes, so the answer is
+permanent and the receiver is a field away. Same verdict, same classification, no hashing.
+
+**`orespawnPathThrottle` now ships off.** It gave OreSpawn entities vanilla's path-recompute cooldown
+and failure backoff, and against a boss it does the wrong thing: a boss tracking a player a hundred
+blocks away never reaches the target, so the failure penalty climbs to its cap and the delay becomes
+about 114 ticks — roughly six seconds standing still between attempts to move. The OreSpawn bosses
+are the largest mobs in this pack and they are meant to find the player from far away.
+
+Its own A/B settles the rest: with 150 Emperor Scorpions it measured **−1.14 ms**, so the patch was
+not paying for the behaviour it changed. The 12.98 ms it was written against came from a profile of
+hundreds of bosses fighting at once — which is exactly the population it must not throttle.
+
 ## 0.9.75
 
 **Enchanting Plus stops dropping the connection on the other branch too, and its error messages now

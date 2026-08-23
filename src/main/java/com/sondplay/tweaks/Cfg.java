@@ -27,7 +27,16 @@ public final class Cfg {
 
     public static boolean orespawnLeaves = true;
     public static boolean superheroesGuard = true;
-    public static boolean orespawnPathThrottle = true;
+    /**
+     * Vanilla's path-recompute cooldown and failure backoff, for OreSpawn entities.
+     *
+     * OFF, and it should stay off unless the bosses are exempted first. Against a boss tracking a
+     * player a hundred blocks away the path never reaches, the failure penalty climbs to its cap,
+     * and the delay becomes about 114 ticks -- six seconds standing still between attempts to move.
+     * The OreSpawn bosses are the largest mobs in this pack and are meant to find you from far away.
+     * Its own A/B measured -1.14 ms with 150 Emperor Scorpions, so it was not paying for that.
+     */
+    public static boolean orespawnPathThrottle = false;
 
     /**
      * Fixes for generators that read or write outside the chunk being populated, which forces the

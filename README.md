@@ -7,7 +7,7 @@
 Crashes, memory leaks and decade-old lag in mods nobody maintains any more. Every patch is its
 own switch, so you take what you want and leave the rest.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.75` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.76` · `LGPL-3.0`
 
 </div>
 
@@ -60,10 +60,11 @@ missing-target errors.
 classes compiled for Java 6; the runtime above it is free. One patch exists specifically because
 Java 15 removed Nashorn.
 
-**No mixin here targets a vanilla class.** Every target is a mod class, named as a string. Four
+**One mixin targets a vanilla class; the rest do not.** Every target is a mod class, named as a string. Four
 patches reference `net.minecraft.client.*`, but they reach rendering through the mod's own class or
 through GTNHLib's pottable-plant API — never by mixing into `RenderBlocks`, which already has
-sixteen mods fighting over it.
+sixteen mods fighting over it. The exception is `PathNavigate`, where the gate engages only for
+classes under `danger.orespawn` and every other mob pays one byte-field read; it ships off.
 
 **Nothing here uses `@Overwrite`.** A hard overwrite deletes the method body and destroys the
 injection points every other mod depends on. Every patch is a cancellable `@Inject`, a `@Redirect`

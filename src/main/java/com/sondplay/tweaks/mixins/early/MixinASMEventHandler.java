@@ -65,12 +65,19 @@ public abstract class MixinASMEventHandler {
             new HashSet<String>(Arrays.asList("sus", "susaddon", "ironman", "legends"));
 
     /**
-     * Whether a given handler belongs to that mod. Keyed by handler identity and computed once —
-     * a handler's owner never changes, so this is a permanent answer, not a cache with a lifetime.
-     * Bounded by the number of registered listeners.
+     * Whether this handler belongs to that mod. 0 not asked yet, 1 yes, 2 no.
+     *
+     * This was a ConcurrentHashMap keyed on the handler, which is the obvious way to remember one
+     * fact per handler and the wrong one here. The guard runs at the head of every LivingUpdateEvent
+     * invocation -- every handler, from all 269 mods, for every entity, every tick -- so the lookup
+     * was paid tens of thousands of times a tick to answer a question about the receiver itself.
+     * Measured on 23/08/26 with 150 zombies, the guard came out at -0.89 ms: it was costing more
+     * than the handlers it cancels.
+     *
+     * A handler's owner never changes, so the answer is permanent, and the receiver is a field away.
+     * Same verdict, same classification, no hashing.
      */
-    private static final Map<Object, Boolean> sondplaytweaks$isTargetHandler =
-            new java.util.concurrent.ConcurrentHashMap<Object, Boolean>(512);
+    private byte sondplaytweaks$verdict;
 
     /**
      * Whether a player is carrying the mod's gear, by entity id, refreshed at most once a second.
@@ -88,17 +95,16 @@ public abstract class MixinASMEventHandler {
         if (!Cfg.superheroesGuard) return;
         if (!(event instanceof LivingEvent.LivingUpdateEvent)) return;
 
-        Boolean isTarget = sondplaytweaks$isTargetHandler.get(this);
-        if (isTarget == null) {
-            isTarget = sondplaytweaks$computeIsTargetHandler();
-            sondplaytweaks$isTargetHandler.put(this, isTarget);
-            com.sondplay.tweaks.ShsFilter.record(this, isTarget.booleanValue());
-            if (isTarget) {
+        if (sondplaytweaks$verdict == 0) {
+            final boolean target = sondplaytweaks$computeIsTargetHandler();
+            sondplaytweaks$verdict = (byte) (target ? 1 : 2);
+            com.sondplay.tweaks.ShsFilter.record(this, target);
+            if (target) {
                 Stats.shsHandlersMatched.increment();
                 Log.verbose("superheroes: matched handler " + this.readable);
             }
         }
-        if (!isTarget) return;
+        if (sondplaytweaks$verdict != 1) return;
 
         // Was Field.get() on a public final field — 1.94 ms/tick, for nothing.
         EntityLivingBase entity = ((LivingEvent) event).entityLiving;
