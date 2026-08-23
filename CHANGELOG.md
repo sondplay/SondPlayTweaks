@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.9.73
+
+**The Radioactive Spider is the seventh Superheroes villain that crashes on anything not alive, and
+the likeliest of them to do it.** Its `instanceof EntityLivingBase` guards only the first of four
+blocks; the three after it are gated on dice rather than on a swing:
+
+    if (rand(20) + 1 >= 15 && isSuitableTarget((EntityLivingBase) collided, true)) { ...webs... }
+    if (rand(10) + 1 >= 6  && isSuitableTarget((EntityLivingBase) collided, true)) { ...poison... }
+    if (rand(12) + 1 >= 5  && isSuitableTarget((EntityLivingBase) collided, true)) { ...wither... }
+
+Six casts down there, and a boat in contact is roughly a one-in-three chance on the first roll alone,
+every tick — not a narrow window during an attack animation.
+
+Six casts is six injection points with nothing safe to return, since the value goes to a method that
+wants a living thing. The dice are three `Math.random` calls in one method and one `@Redirect` covers
+all three: zero makes every roll its lowest value, every comparison fails, and the blocks are skipped
+before a cast is reached. Against a living target every roll is the real one.
+
+**Found by a scanner rather than by a crash.** The morning's version of it returned twenty-nine false
+positives, because it asked "is there a cast" instead of "is the cast inside the if". Rewritten to
+test dominance — an `instanceof` whose jump lands after the cast — it named the six already patched
+and this one, and nothing else. The same pass over OreSpawn, Twilight Forest, Erebus, Hardcore Ender
+Expansion, Tropicraft, Blood Magic and Advent of Ascension came back empty: this defect belongs to
+one mod.
+
 ## 0.9.72
 
 **The worm cache gets one slot per thing the worm looks for, and covers both methods that look.**

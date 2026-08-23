@@ -71,6 +71,7 @@ public class LateMixins implements ILateMixinLoader {
             mixins.add("MixinShsProfessorZoomCollide");
             mixins.add("MixinShsScarecrowCollide");
             mixins.add("MixinShsFrozoCollide");
+            mixins.add("MixinShsRSpiderCollide");
             mixins.add("MixinShsMark7PodOwner");
         }
         if (oreSpawn) {

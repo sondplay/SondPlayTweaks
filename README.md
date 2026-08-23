@@ -7,7 +7,7 @@
 Crashes, memory leaks and decade-old lag in mods nobody maintains any more. Every patch is its
 own switch, so you take what you want and leave the rest.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.72` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.73` · `LGPL-3.0`
 
 </div>
 
@@ -154,13 +154,17 @@ logs it, instead of taking the game down.
 - **Enchanting Plus stops dropping the connection.** It casts the *client* net handler to the
   server one when decoding its own packets, so any reply from the server throws inside netty. The
   value that cast produces is never read.
-- **Six Superheroes Unlimited villains stop crashing on anything that is not alive.** Catwoman,
+- **Seven Superheroes Unlimited villains stop crashing on anything that is not alive.** Catwoman,
   the Joker, Loki, Professor Zoom and the Scarecrow cast the colliding entity to `EntityLivingBase`;
   Frozo casts it to `EntityPlayer`, so for her another mob is enough. The first half of the same
   method does test with `instanceof`, so it is one missing check rather than a misunderstanding. It
   only fires mid-swing, which is why it can sit unnoticed for years — a boat took the server down.
   The switch the branch reads is answered instead of the branch being removed, so the push, the
-  animation and every branch against a real target are untouched.
+  animation and every branch against a real target are untouched. The Radioactive Spider is the
+  seventh and the worst: its `instanceof` covers only the first of four blocks, and the three after it
+  are gated on dice rather than on a swing, so contact with a boat is about a one-in-three chance of
+  going down on the first roll alone, every tick. Its three `Math.random` calls are answered with
+  zero when the thing it touched cannot be webbed, which skips all six casts at once.
 - **The Mark VII Pod waits for its owner instead of crashing.** Six instructions into its update it
   reads `getOwner().posY` with no test, and `getOwner` is null the moment that player is not in this
   world — logged out, through a portal, or dead. It is the only one of the Iron Man entities with the
