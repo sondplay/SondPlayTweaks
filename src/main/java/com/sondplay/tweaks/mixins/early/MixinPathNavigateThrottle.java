@@ -125,6 +125,25 @@ public abstract class MixinPathNavigateThrottle {
     private void sondplaytweaks$recordXYZ(double x, double y, double z, double speed,
                                           CallbackInfoReturnable<Boolean> cir) {
         if (sondplaytweaks$scope != 1) return;
+
+        // The big ones are exempt, and the size is read fresh every call rather than remembered
+        // with the scope. The King ships two setSize calls -- 22x24 and 5.5x6 -- so it changes shape
+        // while it is alive, and a verdict taken once would be wrong for the rest of its life.
+        //
+        // Why size at all: OreSpawn's bosses find the player from a hundred blocks away, and A* does
+        // not reach that far. Every attempt "stops short", the failure penalty climbs to its cap,
+        // and the delay reaches about 114 ticks -- six seconds standing still between attempts to
+        // move. That is not a slower boss, it is a broken one. Ordinary mobs chase from close up,
+        // their paths do reach, the penalty stays at zero, and they keep the whole benefit.
+        //
+        // Nothing in OreSpawn implements IBossDisplayData, so there is no flag to read; the sizes
+        // do the separating on their own. Godzilla 25, King and Queen 24, GiantRobot 9.75 -- then a
+        // gap -- Hammerhead 5, Alosaurus 3.6, Crab 2.5.
+        final EntityLiving self = this.field_75515_a;
+        if (self != null
+                && Math.max(self.field_70130_N, self.field_70131_O) >= Cfg.orespawnPathThrottleExempt) {
+            return;
+        }
         sondplaytweaks$record(x, y, z, cir.getReturnValueZ());
     }
 

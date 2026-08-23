@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.77
+
+**The path throttle is back on, with the big ones exempt by size.** Switching the whole patch off was
+the blunt answer: it also gave up the saving on every ordinary OreSpawn mob, which is most of them
+and the reason the patch exists.
+
+The bosses are the only ones it breaks, and for a specific reason. They find the player from a
+hundred blocks away and A* does not reach that far, so every attempt "stops short", the failure
+penalty climbs to its cap, and the delay reaches about 114 ticks — six seconds standing still between
+attempts to move. That is not a slower boss, it is a broken one. Ordinary mobs chase from close up,
+their paths do reach, the penalty stays at zero, and they keep the whole benefit.
+
+Nothing in OreSpawn implements `IBossDisplayData`, so there is no flag to read. The sizes separate
+them on their own: Godzilla 25, King and Queen 24, GiantRobot 9.75 — then a gap — Hammerhead 5,
+Alosaurus 3.6, Crab 2.5. `orespawnPathThrottleExempt` puts the line at 6 and can be moved.
+
+The size is read fresh on every call rather than remembered alongside the scope: The King ships two
+`setSize` calls, 22×24 and 5.5×6, so it changes shape while alive and a verdict taken once would be
+wrong for the rest of its life.
+
 ## 0.9.76
 
 **The Superheroes guard remembers its verdict in a field instead of a hash map, and the OreSpawn

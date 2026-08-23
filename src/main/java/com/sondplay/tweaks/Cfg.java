@@ -30,13 +30,26 @@ public final class Cfg {
     /**
      * Vanilla's path-recompute cooldown and failure backoff, for OreSpawn entities.
      *
-     * OFF, and it should stay off unless the bosses are exempted first. Against a boss tracking a
+     * The bosses are exempt by size -- see orespawnPathThrottleExempt. Against a boss tracking a
      * player a hundred blocks away the path never reaches, the failure penalty climbs to its cap,
      * and the delay becomes about 114 ticks -- six seconds standing still between attempts to move.
      * The OreSpawn bosses are the largest mobs in this pack and are meant to find you from far away.
      * Its own A/B measured -1.14 ms with 150 Emperor Scorpions, so it was not paying for that.
      */
-    public static boolean orespawnPathThrottle = false;
+    public static boolean orespawnPathThrottle = true;
+
+    /**
+     * How tall or wide an OreSpawn entity has to be to be left alone by the throttle above.
+     *
+     * The bosses find the player from a hundred blocks away and A* does not reach that far, so every
+     * attempt stops short, the failure penalty climbs to its cap, and the delay reaches about 114
+     * ticks. Six seconds standing still is not a slower boss, it is a broken one.
+     *
+     * 6.0 puts the line in the gap the mod itself leaves: Godzilla 25, King and Queen 24, GiantRobot
+     * 9.75, then nothing until Hammerhead at 5 and Alosaurus at 3.6. Raise it to throttle more of
+     * them, lower it to protect more.
+     */
+    public static int orespawnPathThrottleExempt = 6;
 
     /**
      * Fixes for generators that read or write outside the chunk being populated, which forces the
@@ -388,6 +401,12 @@ public final class Cfg {
           + "# orespawnLeaves        stops OreSpawn leaves from deleting themselves\n"
           + "# orespawnPathThrottle  gives OreSpawn entities vanilla's path recompute cooldown and\n"
           + "#                       failure backoff\n"
+          + "# orespawnPathThrottleExempt  how tall or wide an OreSpawn entity has to be to be left\n"
+          + "#                       alone by it. The bosses find you from a hundred blocks away and\n"
+          + "#                       A* does not reach that far, so every attempt stops short, the\n"
+          + "#                       penalty climbs to its cap and they stand still for six seconds\n"
+          + "#                       at a time. 6 sits in the gap the mod leaves: Godzilla 25, King\n"
+          + "#                       and Queen 24, GiantRobot 9.75, then Hammerhead at 5.\n"
           + "# orespawnBossHeadCache caches the 64-block parent lookup the King, Queen and Godzilla\n"
           + "#                       heads do every single tick\n"
           + "# orespawnWormThrottle  same for the three worm sizes, which scan for a target every\n"
@@ -550,6 +569,7 @@ public final class Cfg {
         beaverEatsModdedWood = bool(p, "beaverEatsModdedWood", beaverEatsModdedWood);
         superheroesGuard     = bool(p, "superheroesGuard", superheroesGuard);
         orespawnPathThrottle = bool(p, "orespawnPathThrottle", orespawnPathThrottle);
+        orespawnPathThrottleExempt = integer(p, "orespawnPathThrottleExempt", orespawnPathThrottleExempt);
         worldgenCascadeFixes = bool(p, "worldgenCascadeFixes", worldgenCascadeFixes);
         extrabiomesLeafProbe = bool(p, "extrabiomesLeafProbe", extrabiomesLeafProbe);
         familiarsRelinkOnRespawn = bool(p, "familiarsRelinkOnRespawn", familiarsRelinkOnRespawn);
@@ -646,6 +666,7 @@ public final class Cfg {
             w.write("beaverEatsModdedWood=" + beaverEatsModdedWood + "\n");
             w.write("superheroesGuard=" + superheroesGuard + "\n");
             w.write("orespawnPathThrottle=" + orespawnPathThrottle + "\n");
+            w.write("orespawnPathThrottleExempt=" + orespawnPathThrottleExempt + "\n");
             w.write("worldgenCascadeFixes=" + worldgenCascadeFixes + "\n");
             w.write("extrabiomesLeafProbe=" + extrabiomesLeafProbe + "\n");
             w.write("familiarsRelinkOnRespawn=" + familiarsRelinkOnRespawn + "\n");
