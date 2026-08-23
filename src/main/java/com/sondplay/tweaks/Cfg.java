@@ -30,7 +30,7 @@ public final class Cfg {
     /**
      * Vanilla's path-recompute cooldown and failure backoff, for OreSpawn entities.
      *
-     * The bosses are exempt by size -- see orespawnPathThrottleExempt. Against a boss tracking a
+     * The bosses are exempt by name -- see orespawnPathThrottleExempt. Against a boss tracking a
      * player a hundred blocks away the path never reaches, the failure penalty climbs to its cap,
      * and the delay becomes about 114 ticks -- six seconds standing still between attempts to move.
      * The OreSpawn bosses are the largest mobs in this pack and are meant to find you from far away.
@@ -39,17 +39,25 @@ public final class Cfg {
     public static boolean orespawnPathThrottle = true;
 
     /**
-     * How tall or wide an OreSpawn entity has to be to be left alone by the throttle above.
+     * OreSpawn classes the throttle above leaves alone, by simple class name.
      *
      * The bosses find the player from a hundred blocks away and A* does not reach that far, so every
      * attempt stops short, the failure penalty climbs to its cap, and the delay reaches about 114
      * ticks. Six seconds standing still is not a slower boss, it is a broken one.
      *
-     * 6.0 puts the line in the gap the mod itself leaves: Godzilla 25, King and Queen 24, GiantRobot
-     * 9.75, then nothing until Hammerhead at 5 and Alosaurus at 3.6. Raise it to throttle more of
-     * them, lower it to protect more.
+     * WHY A LIST AND NOT A RULE. There is nothing in OreSpawn to test. No entity implements
+     * IBossDisplayData, nothing calls BossStatus, and the two health systems the mod uses do not
+     * contain The King at all. An earlier version of this exempted anything over six blocks, which
+     * is a guess wearing the clothes of a measurement: it caught the Girlfriend and missed Mothra.
+     *
+     * So the list is explicit and the default holds only what the mod's own structures prove:
+     * KingSpawnerBlock summons The King, QueenSpawnerBlock the Queen, BasiliskMaze the Basilisk,
+     * RubyBirdDungeon the Ruby Bird, and the three heads belong to bosses we already patch by name.
+     * Everything else is a judgement about this pack, which belongs to whoever plays it. Note the
+     * class names are not always the names in game -- the mob called Mobzilla is the class Godzilla.
      */
-    public static int orespawnPathThrottleExempt = 6;
+    public static String orespawnPathThrottleExempt =
+            "TheKing,TheQueen,KingHead,QueenHead,Godzilla,GodzillaHead,Basilisk,RubyBird";
 
     /**
      * Fixes for generators that read or write outside the chunk being populated, which forces the
@@ -401,12 +409,15 @@ public final class Cfg {
           + "# orespawnLeaves        stops OreSpawn leaves from deleting themselves\n"
           + "# orespawnPathThrottle  gives OreSpawn entities vanilla's path recompute cooldown and\n"
           + "#                       failure backoff\n"
-          + "# orespawnPathThrottleExempt  how tall or wide an OreSpawn entity has to be to be left\n"
-          + "#                       alone by it. The bosses find you from a hundred blocks away and\n"
-          + "#                       A* does not reach that far, so every attempt stops short, the\n"
-          + "#                       penalty climbs to its cap and they stand still for six seconds\n"
-          + "#                       at a time. 6 sits in the gap the mod leaves: Godzilla 25, King\n"
-          + "#                       and Queen 24, GiantRobot 9.75, then Hammerhead at 5.\n"
+          + "# orespawnPathThrottleExempt  OreSpawn classes it leaves alone, by simple class name.\n"
+          + "#                       The bosses find you from a hundred blocks away and A* does not\n"
+          + "#                       reach that far, so every attempt stops short, the penalty climbs\n"
+          + "#                       to its cap, and they stand still six seconds at a time. Nothing\n"
+          + "#                       in OreSpawn marks a boss - no IBossDisplayData, no BossStatus,\n"
+          + "#                       and The King is in neither of its health systems - so this is a\n"
+          + "#                       list, not a rule. The default is only what its own structures\n"
+          + "#                       prove; add the rest yourself. Class name, not the in-game name:\n"
+          + "#                       the mob called Mobzilla is the class Godzilla.\n"
           + "# orespawnBossHeadCache caches the 64-block parent lookup the King, Queen and Godzilla\n"
           + "#                       heads do every single tick\n"
           + "# orespawnWormThrottle  same for the three worm sizes, which scan for a target every\n"
@@ -569,7 +580,7 @@ public final class Cfg {
         beaverEatsModdedWood = bool(p, "beaverEatsModdedWood", beaverEatsModdedWood);
         superheroesGuard     = bool(p, "superheroesGuard", superheroesGuard);
         orespawnPathThrottle = bool(p, "orespawnPathThrottle", orespawnPathThrottle);
-        orespawnPathThrottleExempt = integer(p, "orespawnPathThrottleExempt", orespawnPathThrottleExempt);
+        orespawnPathThrottleExempt = str(p, "orespawnPathThrottleExempt", orespawnPathThrottleExempt);
         worldgenCascadeFixes = bool(p, "worldgenCascadeFixes", worldgenCascadeFixes);
         extrabiomesLeafProbe = bool(p, "extrabiomesLeafProbe", extrabiomesLeafProbe);
         familiarsRelinkOnRespawn = bool(p, "familiarsRelinkOnRespawn", familiarsRelinkOnRespawn);

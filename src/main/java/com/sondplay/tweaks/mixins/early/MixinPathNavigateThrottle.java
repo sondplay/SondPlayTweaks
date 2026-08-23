@@ -85,6 +85,35 @@ public abstract class MixinPathNavigateThrottle {
 
     private static final Random SONDPLAYTWEAKS$RNG = new Random();
 
+    /**
+     * The classes this leaves alone, parsed once from the config.
+     *
+     * WHY A LIST AND NOT A RULE. OreSpawn gives nothing to test against. No entity implements
+     * IBossDisplayData, nothing calls BossStatus, and neither of the mod's two health systems even
+     * contains The King. An earlier version of this exempted anything over six blocks tall, which is
+     * a guess wearing the clothes of a measurement -- it caught the Girlfriend and missed Mothra.
+     *
+     * The default holds only what the mod's own structures prove: KingSpawnerBlock summons The King,
+     * QueenSpawnerBlock the Queen, BasiliskMaze the Basilisk, RubyBirdDungeon the Ruby Bird, and the
+     * three heads belong to bosses. Anything past that is a judgement about a particular pack and
+     * belongs to whoever plays it. The class name is not always the name in game: the mob called
+     * Mobzilla is the class Godzilla.
+     */
+    private static java.util.Set<String> sondplaytweaks$exemptSet;
+
+    private static boolean sondplaytweaks$exempt(String simpleName) {
+        java.util.Set<String> set = sondplaytweaks$exemptSet;
+        if (set == null) {
+            set = new java.util.HashSet<String>();
+            for (String name : Cfg.orespawnPathThrottleExempt.split(",")) {
+                final String trimmed = name.trim();
+                if (!trimmed.isEmpty()) set.add(trimmed);
+            }
+            sondplaytweaks$exemptSet = set;
+        }
+        return set.contains(simpleName);
+    }
+
     /** Ticks of delay left before another path is allowed. Vanilla calls this field_75445_i. */
     private int sondplaytweaks$delay;
 
@@ -126,24 +155,6 @@ public abstract class MixinPathNavigateThrottle {
                                           CallbackInfoReturnable<Boolean> cir) {
         if (sondplaytweaks$scope != 1) return;
 
-        // The big ones are exempt, and the size is read fresh every call rather than remembered
-        // with the scope. The King ships two setSize calls -- 22x24 and 5.5x6 -- so it changes shape
-        // while it is alive, and a verdict taken once would be wrong for the rest of its life.
-        //
-        // Why size at all: OreSpawn's bosses find the player from a hundred blocks away, and A* does
-        // not reach that far. Every attempt "stops short", the failure penalty climbs to its cap,
-        // and the delay reaches about 114 ticks -- six seconds standing still between attempts to
-        // move. That is not a slower boss, it is a broken one. Ordinary mobs chase from close up,
-        // their paths do reach, the penalty stays at zero, and they keep the whole benefit.
-        //
-        // Nothing in OreSpawn implements IBossDisplayData, so there is no flag to read; the sizes
-        // do the separating on their own. Godzilla 25, King and Queen 24, GiantRobot 9.75 -- then a
-        // gap -- Hammerhead 5, Alosaurus 3.6, Crab 2.5.
-        final EntityLiving self = this.field_75515_a;
-        if (self != null
-                && Math.max(self.field_70130_N, self.field_70131_O) >= Cfg.orespawnPathThrottleExempt) {
-            return;
-        }
         sondplaytweaks$record(x, y, z, cir.getReturnValueZ());
     }
 
@@ -157,7 +168,9 @@ public abstract class MixinPathNavigateThrottle {
 
         if (sondplaytweaks$scope == 0) {
             EntityLiving e = this.field_75515_a;
-            boolean scoped = e != null && e.getClass().getName().startsWith("danger.orespawn.");
+            boolean scoped = e != null
+                    && e.getClass().getName().startsWith("danger.orespawn.")
+                    && !sondplaytweaks$exempt(e.getClass().getSimpleName());
             sondplaytweaks$scope = scoped ? (byte) 1 : (byte) 2;
             if (scoped) {
                 Stats.pathNavigatorsScoped.increment();

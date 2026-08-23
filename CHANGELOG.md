@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.78
+
+**The path throttle's exemption is a list of names, not a size rule.**
+
+0.9.77 exempted any OreSpawn entity over six blocks. That is a guess wearing the clothes of a
+measurement, and it behaved like one: it caught the Girlfriend, whose second form is eight blocks
+tall, and missed Mothra at five.
+
+There is nothing in OreSpawn to test against. No entity implements `IBossDisplayData`, nothing calls
+`BossStatus`, and neither of the two health systems the mod uses contains The King at all — the
+attribute path tops out at 100 and `mygetMaxHealth` is for its tameable companions.
+
+What the mod does state, in its own structures, is which entities are summoned rather than found:
+`KingSpawnerBlock` places The King, `QueenSpawnerBlock` the Queen, `BasiliskMaze` the Basilisk,
+`RubyBirdDungeon` the Ruby Bird. Those, plus the three boss heads, are the default. Anything past
+that is a judgement about a particular pack and belongs to whoever plays it, so it is a config line.
+
+Class names, not in-game names — the mob called Mobzilla is the class `Godzilla`.
+
 ## 0.9.77
 
 **The path throttle is back on, with the big ones exempt by size.** Switching the whole patch off was
