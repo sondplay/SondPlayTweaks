@@ -7,7 +7,7 @@
 Crashes, memory leaks and decade-old lag in mods nobody maintains any more. Every patch is its
 own switch, so you take what you want and leave the rest.
 
-`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.71` · `LGPL-3.0`
+`Minecraft 1.7.10` · `Requires UniMixins` · `v0.9.72` · `LGPL-3.0`
 
 </div>
 
@@ -85,7 +85,12 @@ logs it, instead of taking the game down.
   fastload paths stay on everywhere and the one-minute freezes do not come back.
 - **Path recompute cooldown and failure backoff** — 12.98 ms/tick measured across three classes.
 - The King, Queen and Godzilla heads stop walking a 64-block box for their own parent every tick.
-- All three worm sizes stop scanning for a target every tick, with no cooldown and no client guard.
+- **All three worm sizes stop scanning for a target every tick**, in both methods that do it, with
+  no cooldown and no client guard. A 16-block cube is three chunks of entity list, and a Big Worm
+  spawns forty smaller worms, so one nest is around eighty of those searches per tick. Measured with
+  150 Large Worms alone in a world: 2.07 ms each, the most expensive of 806 entities timed.
+  The cache has one slot per class asked for — where a worm makes two searches in a method they ask
+  for different things, and one slot answers the second with the first one's result.
 - **A bobber with no angler is removed instead of crashing the tick.** Vanilla never writes the
   angler to NBT — it does not have to, since in ordinary play the bobber is built with the player and
   removed when the rod leaves their hand. But the mod registers the entity, so the game rebuilds it

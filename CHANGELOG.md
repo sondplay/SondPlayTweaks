@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.9.72
+
+**The worm cache gets one slot per thing the worm looks for, and covers both methods that look.**
+
+Two defects, and each was hiding the other.
+
+The cache had a single slot. Where a worm makes two searches in one method they do not ask the same
+question — the first asks for the next size down, and only if that comes back empty does the second
+ask for a player. One slot hands the second call the first call's answer, which is that empty, every
+time. A worm has therefore never seen a player through `onLivingUpdate` since this patch shipped. It
+did not crash, because a `checkcast` accepts null, and it did not show, because the worms went on
+finding players perfectly well through `updateAITasks` — which was the half of the problem the patch
+never covered.
+
+`WormLarge` calls `findNearestEntityWithinAABB` four times a tick, two in each method, and only the
+two in `onLivingUpdate` were redirected. With the patch on, it measured 2.07 ms per worm — the most
+expensive single entity out of 806 timed on 22/08/26. Both methods are redirected now.
+
+**The build's injector audit reads the list form of `method=`.** It only understood a single string,
+so an injector written as `method = {"a", "b"}` left the loop unchecked — quietly, which is the one
+thing that tool exists not to do. Verified by pointing this very patch at a method that does not
+exist and watching it fail for all three worms.
+
 ## 0.9.71
 
 **A quoted entity name works.** `/spt bench "Leaf Monster" 150` answered that no such entity exists,

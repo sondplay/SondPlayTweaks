@@ -134,10 +134,15 @@ for path, src in sources.items():
 
     for block in re.split(r'@(?:Inject|Redirect|ModifyArg|ModifyConstant|ModifyVariable)', src)[1:]:
         block = block[:600]
-        m = re.search(r'method\s*=\s*"([^"]+)"', block)
+        # method= takes either of the two forms Mixin takes: one string, or a list of them. Only the
+        # first was recognised, so an injector written as a list left this loop unchecked -- quietly,
+        # which is the one thing this tool exists not to do.
+        m = re.search(r'method\s*=\s*(\{[^}]*\}|"[^"]+")', block)
         if not m:
             continue
-        method = m.group(1).split('(')[0]
+        methods = [x.split('(')[0] for x in re.findall(r'"([^"]+)"', m.group(1))]
+        if not methods:
+            continue
 
         needles = []
         for target in re.findall(r'target\s*=\s*"([^"]+)"', block):
@@ -149,16 +154,17 @@ for path, src in sources.items():
             needles.append(('constant', const.group(1)))
 
         for cls in classes:
-            body = method_body(cls, method)
-            if body is None:
-                problems.append((name, cls, method, 'method not declared', ''))
-                continue
-            for kind, needle in needles:
-                if kind == 'constant':
-                    if not re.search(r'(?:bipush|sipush|ldc\w*)\s+#?\d*\s*' + needle + r'\b', body):
-                        problems.append((name, cls, method, 'constant absent', needle))
-                elif needle not in body:
-                    problems.append((name, cls, method, 'injection point absent', needle))
+            for method in methods:
+                body = method_body(cls, method)
+                if body is None:
+                    problems.append((name, cls, method, 'method not declared', ''))
+                    continue
+                for kind, needle in needles:
+                    if kind == 'constant':
+                        if not re.search(r'(?:bipush|sipush|ldc\w*)\s+#?\d*\s*' + needle + r'\b', body):
+                            problems.append((name, cls, method, 'constant absent', needle))
+                    elif needle not in body:
+                        problems.append((name, cls, method, 'injection point absent', needle))
 
 if problems:
     print("  audit: %d injector(s) point at something that is not there —" % len(problems))
