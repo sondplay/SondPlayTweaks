@@ -16,7 +16,7 @@ cd "$(dirname "$0")"
 
 # Manter em sincronia com SondPlayTweaks.VERSION (o script confere abaixo).
 MCVER='1.7.10'
-VERSION='0.9.80'
+VERSION='0.9.81'
 
 # ORDEM DO CLASSPATH IMPORTA.
 #
@@ -85,7 +85,8 @@ FMP="$MODS/ForgeMultipart-1.7.12.jar"
 CCL="$MODS/CodeChickenCore-1.4.17.jar"
 # E o GTNHLib, pelo MixinAzaleaPottable: e dele o IFlowerPottable, a unica porta de entrada
 # sancionada pro vaso de flores. Sem ele no classpath o soft-implement nao compila.
-GTNHLIB="$MODS/gtnhlib-0.11.40.jar"
+# Por glob, nao pelo numero: atualizar o gtnhlib na pasta de mods nao pode quebrar o build.
+GTNHLIB=$(ls "$MODS"/gtnhlib-*.jar 2>/dev/null | sort -V | tail -1)
 
 SRC='src/main/java'
 RES='src/main/resources'

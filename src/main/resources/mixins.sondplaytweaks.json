@@ -8,7 +8,9 @@
     "MixinASMEventHandler",
     "MixinEventBus",
     "MixinChunkSendGate",
-    "MixinPathNavigateThrottle"
+    "MixinPathNavigateThrottle",
+    "MixinFlowerPotSaplings",
+    "MixinTrapDoorFacing"
   ],
   "injectors": {
     "defaultRequire": 0

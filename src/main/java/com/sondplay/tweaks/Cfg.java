@@ -277,6 +277,30 @@ public final class Cfg {
     public static boolean flowerPotAzalea = true;
 
     /**
+     * Lets any modded sapling go into a flower pot. The pot's guard is a hardcoded chain of !=
+     * against seven vanilla blocks; it names Blocks.sapling, so vanilla trees go in and nothing
+     * else can, because the list is code, not data.
+     *
+     * A sapling is recognised structurally - it IS-A vanilla BlockSapling, or the mod itself
+     * registered it in the ore dictionary as "treeSapling" - and it is only let through if the
+     * pot can actually draw it. See MixinFlowerPotSaplings.
+     */
+    public static boolean flowerPotModdedSaplings = true;
+
+    /**
+     * Gives a trapdoor placed on the top or bottom face of a block the hinge the player was
+     * facing, instead of always south.
+     *
+     * BlockTrapDoor.onBlockPlaced only maps faces 2-5, because vanilla refuses to place a
+     * trapdoor on a top or bottom face at all. BugTorch's freeFloatingTrapDoors flips the Forge
+     * flag that lifts that refusal, so the method now receives two faces it has no branch for
+     * and falls through to hinge 0, which is south. Wall placement is untouched. Covers vanilla,
+     * Malisis and Et Futurum in one patch, since both extend BlockTrapDoor without overriding
+     * it. See MixinTrapDoorFacing.
+     */
+    public static boolean trapdoorHingeFromLook = true;
+
+    /**
      * How many times Et Futurum tries to place cave vines per chunk. The mod hardcodes 20 and
      * offers no setting; 20 here means leave it alone. Higher raises the odds, not the yield - a
      * chunk with no cave under it grows none either way. New chunks only. See MixinCaveVineAttempts.
@@ -484,6 +508,14 @@ public final class Cfg {
           + "#                       has a render type the pot has never heard of. Both halves are fixed\n"
           + "#                       through GTNHLib's pottable-plant API, so it needs GTNHLib present\n"
           + "#                       as well as Et Futurum.\n"
+          + "# flowerPotModdedSaplings  the flower pot accepts seven hardcoded vanilla blocks and\n"
+          + "#                       nothing else. This lets in any sapling the pot can actually draw,\n"
+          + "#                       recognised by IS-A BlockSapling or by the mod own ore dictionary\n"
+          + "#                       entry treeSapling - never by guessing at class names.\n"
+          + "# trapdoorHingeFromLook  a trapdoor put on the top or bottom of a block always opens south,\n"
+          + "#                       whatever you aimed at. Vanilla maps only the four side faces, and\n"
+          + "#                       bugtorch freeFloatingTrapDoors lets the other two through, where they\n"
+          + "#                       fall to hinge 0. Wall placement is not touched.\n"
           + "# caveVineAttempts      darts thrown per chunk to place cave vines (glow berries). The mod\n"
           + "#                       hardcodes 20 and has no setting. Most miss because most of Y 0-127\n"
           + "#                       is solid rock, so this raises odds, not yield.\n"
@@ -623,6 +655,8 @@ public final class Cfg {
         lanternOnModdedWalls = bool(p, "lanternOnModdedWalls", lanternOnModdedWalls);
         beaverRealWoodType   = bool(p, "beaverRealWoodType", beaverRealWoodType);
         flowerPotAzalea      = bool(p, "flowerPotAzalea", flowerPotAzalea);
+        flowerPotModdedSaplings = bool(p, "flowerPotModdedSaplings", flowerPotModdedSaplings);
+        trapdoorHingeFromLook   = bool(p, "trapdoorHingeFromLook", trapdoorHingeFromLook);
         caveVineAttempts     = integer(p, "caveVineAttempts", caveVineAttempts);
         honestChunkSendDims  = str(p, "honestChunkSendDims", honestChunkSendDims);
         cherryBiomeTypesAdd  = str(p, "cherryBiomeTypesAdd", cherryBiomeTypesAdd);
@@ -720,6 +754,8 @@ public final class Cfg {
             w.write("lanternOnModdedWalls=" + lanternOnModdedWalls + "\n");
             w.write("beaverRealWoodType=" + beaverRealWoodType + "\n");
             w.write("flowerPotAzalea=" + flowerPotAzalea + "\n");
+            w.write("flowerPotModdedSaplings=" + flowerPotModdedSaplings + "\n");
+            w.write("trapdoorHingeFromLook=" + trapdoorHingeFromLook + "\n");
             w.write("caveVineAttempts=" + caveVineAttempts + "\n");
             w.write("cherryBiomeTypesAdd=" + cherryBiomeTypesAdd + "\n");
             w.write("\n");

@@ -1,5 +1,73 @@
 # Changelog
 
+## 0.9.81
+
+**Modded saplings go in a flower pot, and a trapdoor put on the floor faces where you were
+looking.** Two separate fixes, both to vanilla code, both caused by a vanilla method being asked a
+question it was never written to answer.
+
+### The flower pot
+
+`BlockFlowerPot`'s guard is a hardcoded chain of `!=` against seven vanilla blocks. It names
+`Blocks.sapling`, so the six vanilla trees go in and nothing else can, because that list is code,
+not data.
+
+GTNHLib's `IFlowerPottable` is already used here for the azalea, and it is the wrong door for this:
+it works by implementing an interface on a target class, and there is no single target. This pack
+has saplings in Twilight Forest, ExtraBiomes, Erebus, Forestry, IC2, Railcraft, Pam's, tropicraft,
+Extra Utilities and Et Futurum. GTNHLib spends six mixins on Biomes O' Plenty alone that way.
+
+So the test asks the block what it is, structurally, and never guesses at a class name:
+
+    IS-A vanilla BlockSapling            covers everything that subclasses it
+    ore dictionary entry "treeSapling"   covers everything that does not - and it is the
+                                         mod's own declaration, not mine
+
+Seventeen jars in this pack mention `treeSapling`.
+
+**A sapling the pot cannot draw is refused, not swallowed.** `renderBlockFlowerpot` draws render
+type 1 and render type 13 and nothing else; anything else goes in, is held, drops correctly, and
+appears as an empty pot. That is exactly the bug the azalea had. Forestry's sapling is a tile entity
+with its own renderer, so this is not hypothetical.
+
+### The trapdoor
+
+A trapdoor placed on the ground always opened south, whatever the player was aiming at.
+
+Neither trapdoor mod is at fault. `BlockTrapDoor.onBlockPlaced` maps faces 2 through 5 - the four
+sides - and has no branch for 0 or 1, because in vanilla it never sees them: `canPlaceBlockOnSide`
+refuses the top and bottom face outright. Every face it can receive is handled.
+
+This pack lifts that refusal:
+
+    config/bugtorch/base.cfg    freeFloatingTrapDoors=true
+
+which flips Forge's `BlockTrapDoor.disableValidation`. Now the method receives two faces it has no
+branch for, the local starts at 0, falls through untouched, and hinge 0 means the support is south.
+(Et Futurum has the same switch under `enableFloatingTrapDoors`; it is off here. Either mod flips
+the same static field.)
+
+The fix goes in `ItemBlock.onItemUse`, not in `BlockTrapDoor`, because that call site is the only
+place that holds the player and the clicked face at the same moment - `onBlockPlaced` is never given
+the player, and by the time `onBlockPlacedBy` gets one the face is gone, with metadata 0 meaning
+both "placed on a wall to the south" and "fell through". Malisis' `TrapDoor` and Et Futurum's
+`BaseTrapdoor` both extend `BlockTrapDoor` without overriding `onBlockPlaced`, and both register a
+plain `ItemBlock`, so one patch covers vanilla and both mods.
+
+**Wall placement is untouched.** The handler runs the real method and returns its answer unchanged
+for faces 2 through 5.
+
+The hinge goes in the direction the player faces, which makes a trapdoor on the ground behave like
+one on the wall in front of him: clicking a block's north face puts the support south of the
+trapdoor, and to click that face he was facing south. The door also lifts away from him rather than
+into his face. Half follows vanilla's own `hitY` rule - clicking the top of a block puts the door in
+the bottom half above it, clicking the bottom puts it in the top half below.
+
+### Housekeeping
+
+`build.sh` finds GTNHLib by glob instead of by version number, so updating it in the mods folder no
+longer breaks the build.
+
 ## 0.9.80
 
 **The exempt list is now everything OreSpawn gives 400 health or more.** That line is the pack
